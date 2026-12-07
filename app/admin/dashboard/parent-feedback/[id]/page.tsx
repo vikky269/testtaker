@@ -30,6 +30,7 @@ import {
   displayProgress,
   displayWorksWell,
   downloadFeedbackCsv,
+  formatSubjects,
   fmtDateTime,
   isLegacyResponse,
   isLowRisk,
@@ -343,7 +344,7 @@ export default function ParentFeedbackDetailPage() {
           </div>
           <div className="col-span-2">
             <span className="font-bold text-[#123d35]">Subjects: </span>
-            {(row.subjects ?? []).join(', ') || '—'}
+            {formatSubjects(row) || '—'}
           </div>
         </div>
       </div>
@@ -462,10 +463,7 @@ export default function ParentFeedbackDetailPage() {
               <Field label="Parent / guardian" value={row.parent_name} />
               <Field label="Email" value={row.parent_email} />
               <Field label="Student" value={(row.student_names ?? []).filter(Boolean).join(', ')} />
-              <Field
-                label="Subjects"
-                value={[...(row.subjects ?? []), row.subject_other].filter(Boolean).join(', ')}
-              />
+              <Field label="Subjects" value={formatSubjects(row)} />
             </div>
           </Section>
 

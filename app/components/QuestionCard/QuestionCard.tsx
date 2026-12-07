@@ -21,7 +21,7 @@ interface QuestionCardProps {
   index: number;         // 0-based index within its section
   globalIndex: number;   // 0-based index in selectedQuiz
   selectedAnswer: string | undefined;
-  color: "indigo" | "emerald" | "amber" | "violet";
+  color: "indigo" | "emerald" | "amber" | "violet" | "green";
 }
 
 const COLOR_MAP = {
@@ -29,6 +29,7 @@ const COLOR_MAP = {
   emerald: { num: "bg-emerald-50 text-emerald-500", solution: "border-emerald-100" },
   amber:   { num: "bg-amber-50 text-amber-500",     solution: "border-amber-100" },
   violet:  { num: "bg-violet-50 text-violet-500",   solution: "border-violet-100" },
+  green:   { num: "bg-[#f0fce8] text-[#5a8508]",    solution: "border-[#7FB509]/20" },
 };
 
 export default function QuestionCard({
@@ -36,6 +37,12 @@ export default function QuestionCard({
 }: QuestionCardProps) {
   const [showSolution, setShowSolution] = useState(false);
   const correct = questionData.correctAnswer || questionData.answer;
+  const answerIsCorrect =
+    !!selectedAnswer &&
+    !!correct &&
+    (selectedAnswer === correct ||
+      String(selectedAnswer).startsWith(`${correct}.`) ||
+      String(correct).startsWith(`${selectedAnswer}.`));
   const { num: numCls } = COLOR_MAP[color];
   const diagram = diagramForQuestion(questionData);
 
@@ -55,7 +62,7 @@ export default function QuestionCard({
             <span className="text-xs font-bold bg-yellow-50 text-yellow-600 px-2 py-1 rounded-full">
               ⚠️ Skipped
             </span>
-          ) : selectedAnswer === correct ? (
+          ) : answerIsCorrect ? (
             <span className="text-xs font-bold bg-green-50 text-green-600 px-2 py-1 rounded-full">
               ✅ Correct
             </span>
@@ -92,6 +99,13 @@ export default function QuestionCard({
               />
             </div>
           )}
+          {questionData.figureUrl ? (
+            <img
+              src={questionData.figureUrl}
+              alt={questionData.figureAlt || `Figure for question ${globalIndex + 1}`}
+              className="w-full max-w-2xl mb-5 rounded-lg border border-gray-100"
+            />
+          ) : null}
           {questionData.question.startsWith("https://res.cloudinary.com") ? (
             <img
               src={questionData.question}

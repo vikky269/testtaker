@@ -7,6 +7,7 @@ import {
   LiveEvaluationSession,
   LiveEvalStatus,
   cancelPauseRequestLiveSession,
+  abandonLiveSession,
   completeLiveSession,
   fetchLiveSession,
   heartbeatLiveSession,
@@ -141,6 +142,7 @@ export function useLiveEvaluation(args: UseLiveEvaluationArgs) {
           currentQuestionIndex: a.currentQuestionIndex,
           answersCount: a.answersCount,
           section: a.section,
+          assessmentLabel: a.assessmentLabel,
           totalQuestions: a.totalQuestions,
           timerRemainingSeconds:
             session.status === 'active' || session.status === 'pause_requested'
@@ -287,6 +289,21 @@ export function useLiveEvaluation(args: UseLiveEvaluationArgs) {
       setSession(null);
     }
   }, [session?.id]);
+
+  // Tab close / navigate away without submit → abandon so admin Live count drops
+  useEffect(() => {
+    const onLeave = () => {
+      const id = sessionIdRef.current;
+      if (!id) return;
+      // Fire-and-forget; stale sweep is the safety net if this fails
+      void abandonLiveSession(id);
+      sessionIdRef.current = null;
+    };
+    window.addEventListener('pagehide', onLeave);
+    return () => {
+      window.removeEventListener('pagehide', onLeave);
+    };
+  }, []);
 
   return {
     session,

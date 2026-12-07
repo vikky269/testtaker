@@ -39,6 +39,7 @@ export default function Timer({
   const wasPausedRef = useRef(paused);
   const lastResumeTokenRef = useRef<number | null>(null);
   const skipDurationExtendRef = useRef(false);
+  const prevIdentifierRef = useRef(identifier);
 
   useEffect(() => {
     onTimeUpRef.current = onTimeUp;
@@ -156,6 +157,19 @@ export default function Timer({
     }
 
     const now = Date.now();
+    const identifierChanged = prevIdentifierRef.current !== identifier;
+    prevIdentifierRef.current = identifier;
+
+    // New section/SAT half must always start from its own allotment — never inherit
+    // leftover seconds from the previous Timer instance / in-memory ref.
+    if (identifierChanged) {
+      timeLeftRef.current = duration;
+      setTimeLeft(duration);
+      endTimeRef.current = null;
+      lastResumeTokenRef.current = null;
+      skipDurationExtendRef.current = false;
+    }
+
     const pausedRemainRaw = localStorage.getItem(pausedRemainKey);
     const savedEnd = localStorage.getItem(storageKey);
     const savedBudget = localStorage.getItem(budgetKey);
@@ -170,7 +184,7 @@ export default function Timer({
       localStorage.removeItem(pausedRemainKey);
       localStorage.setItem(storageKey, String(endTime));
       skipDurationExtendRef.current = false;
-    } else if (savedEnd && parseInt(savedEnd, 10) > now) {
+    } else if (!identifierChanged && savedEnd && parseInt(savedEnd, 10) > now) {
       endTime = parseInt(savedEnd, 10);
       // Only extend when the allotted section length actually grew (config change),
       // never because we stored a mid-pause remaining as "budget".
@@ -186,8 +200,14 @@ export default function Timer({
         localStorage.setItem(budgetKey, String(duration));
       }
       skipDurationExtendRef.current = false;
-    } else if (wasPausedRef.current === false && timeLeftRef.current > 0 && timeLeftRef.current < duration) {
+    } else if (
+      !identifierChanged &&
+      wasPausedRef.current === false &&
+      timeLeftRef.current > 0 &&
+      timeLeftRef.current < duration
+    ) {
       // Safety: if storage was cleared mid-pause but React still has remaining, use it
+      // (same section only — never carry leftover into Math→ELA or ELA→Science)
       endTime = now + timeLeftRef.current * 1000;
       localStorage.setItem(storageKey, String(endTime));
     } else {

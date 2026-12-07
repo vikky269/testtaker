@@ -3,7 +3,7 @@
 // their answer, and the correct answer, section by section.
 
 import jsPDF from 'jspdf';
-import { GED_SECTIONS, GED_SECTION_LABELS } from '@/app/data/geddata';
+import { GED_SECTIONS, GED_SECTION_LABELS, questionsForGedSection } from '@/app/data/geddata';
 import { PSAT_SECTIONS } from '@/app/data/pSatconfig'
 
 export interface SubmissionQuestion {
@@ -89,7 +89,7 @@ export function splitSections(sub: TestSubmission) {
   if (sub.test_type === 'ged') {
     return GED_SECTIONS.map(sec => ({
       name: GED_SECTION_LABELS[sec.key],
-      qs: qs.slice(sec.start, sec.end),
+      qs: questionsForGedSection(qs, sec.key),
     })).filter(s => s.qs.length);
   }
 

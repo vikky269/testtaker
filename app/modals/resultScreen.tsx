@@ -257,10 +257,24 @@ interface ResultsScreenProps {
   isGrade9Or10: boolean;
   isSat?: boolean;
   isGed?: boolean; // NEW
+  gedMode?: "diagnostic" | "practice" | "mock";
   satReadingScore?: number | null;
   satMathScore?: number | null;
   satCorrectCount?: number;
   gedScores?: { math: string; rla: string; science: string; social: string; overall: string }; // NEW
+  /** Override GED-style card labels (e.g. SSAT Quantitative / Reading / Verbal). */
+  gedSectionLabels?: Partial<Record<"math" | "rla" | "science" | "social", string>>;
+  /** Override the GED/SSAT results eyebrow (e.g. "Full Mock SSAT results"). */
+  gedResultsEyebrow?: string;
+  /** Override subtitle under "Your Results". */
+  resultsSubtitle?: string;
+  gedTopicBreakdown?: Array<{
+    section: string;
+    topic: string;
+    correct: number;
+    total: number;
+    percent: number;
+  }>;
   calculateSectionScore: (section: "math" | "ela" | "science") => string | null;
   calculateScore: () => { combined?: string; mathScore?: string; elaScore?: string; combinedScore?: string };
   totalQuestions: number;
@@ -303,10 +317,15 @@ export default function ResultsScreen({
   isGrade9Or10,
   isSat = false,
   isGed = false,
+  gedMode = "diagnostic",
   satReadingScore,
   satMathScore,
   satCorrectCount = 0,
   gedScores,
+  gedSectionLabels,
+  gedResultsEyebrow,
+  resultsSubtitle,
+  gedTopicBreakdown = [],
   calculateSectionScore,
   calculateScore,
   totalQuestions,
@@ -351,12 +370,14 @@ export default function ResultsScreen({
 
       {/* ── Badge + Title ── */}
       <div className="text-center mb-8">
-        <span className="inline-block bg-indigo-600 text-white text-xs font-bold uppercase tracking-widest px-4 py-1 rounded-full mb-3">
+        <span className={`inline-block ${isGed ? "bg-[#7FB509]" : "bg-indigo-600"} text-white text-xs font-bold uppercase tracking-widest px-4 py-1 rounded-full mb-3`}>
           Quiz Complete 🎉
         </span>
         <h1 className="text-3xl font-extrabold text-gray-900">Your Results</h1>
         <p className="text-sm text-gray-400 font-semibold mt-1">
-          {isGed
+          {resultsSubtitle
+            ? resultsSubtitle
+            : isGed
             ? "Here's how you did across each GED section"
             : isSat
             ? "Here's how you did across each SAT section"
@@ -374,22 +395,74 @@ export default function ResultsScreen({
           ════════════════════════════════════════════════════ */}
       {isGed && gedScores ? (
         <>
+          <p className="text-center text-xs font-bold uppercase tracking-widest text-[#5a8508] mb-4">
+            {gedResultsEyebrow
+              ? gedResultsEyebrow
+              : gedMode === "practice"
+              ? "Practice results"
+              : gedMode === "mock"
+                ? gedTopicBreakdown.some((t) => t.section !== gedTopicBreakdown[0]?.section)
+                  ? "Full Mock GED results"
+                  : "Mock GED results"
+                : "Diagnostic results"}
+          </p>
           <div className="grid grid-cols-2 gap-4 mb-5">
             {[
-              { key: "math",    label: "Math",             emoji: "🔢", score: gedScores.math,    colorClass: "text-indigo-600", barClass: "bg-indigo-500", bgClass: "bg-indigo-50" },
-              { key: "rla",     label: "RLA",               emoji: "📖", score: gedScores.rla,     colorClass: "text-emerald-600", barClass: "bg-emerald-500", bgClass: "bg-emerald-50" },
-              { key: "science", label: "Science",           emoji: "🔬", score: gedScores.science, colorClass: "text-amber-600", barClass: "bg-amber-500", bgClass: "bg-amber-50" },
-              { key: "social",  label: "Social Studies",    emoji: "🌍", score: gedScores.social,  colorClass: "text-violet-600", barClass: "bg-violet-500", bgClass: "bg-violet-50" },
-            ].map(({ key, label, emoji, score, colorClass, barClass, bgClass }) => (
-              <div key={key} className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 text-center hover:-translate-y-1 transition-transform duration-200">
-                <div className={`w-10 h-10 rounded-xl ${bgClass} flex items-center justify-center text-xl mx-auto mb-3`}>{emoji}</div>
-                <p className={`text-xs font-extrabold uppercase tracking-widest ${colorClass} mb-1`}>{label}</p>
-                <p className={`text-3xl font-extrabold ${colorClass} leading-none`}>{score}%</p>
-                <div className="mt-3 h-1.5 rounded-full bg-gray-100 overflow-hidden">
-                  <div className={`h-full rounded-full ${barClass}`} style={{ width: `${score}%` }} />
+              { key: "math",    label: gedSectionLabels?.math || "Math",             emoji: "🔢", score: gedScores.math },
+              { key: "rla",     label: gedSectionLabels?.rla || "RLA",               emoji: "📖", score: gedScores.rla },
+              { key: "science", label: gedSectionLabels?.science || "Science",           emoji: "🔬", score: gedScores.science },
+              { key: "social",  label: gedSectionLabels?.social || "Social Studies",    emoji: "🌍", score: gedScores.social },
+            ].map(({ key, label, emoji, score }) => {
+              // Diagnostic / full mock: all sections taken. Single practice/mock: only sections present in breakdown.
+              const taken =
+                gedMode === "diagnostic"
+                  ? true
+                  : gedTopicBreakdown.length > 0
+                    ? gedTopicBreakdown.some((t) => t.section === key && t.total > 0)
+                    : Number(score) > 0;
+
+              return (
+                <div
+                  key={key}
+                  className={`bg-white rounded-2xl shadow-sm border p-5 text-center transition-transform duration-200 ${
+                    taken
+                      ? "border-gray-100 hover:-translate-y-1"
+                      : "border-dashed border-gray-200 bg-gray-50/80"
+                  }`}
+                >
+                  <div
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center text-xl mx-auto mb-3 ${
+                      taken ? "bg-[#f0fce8]" : "bg-gray-100"
+                    }`}
+                  >
+                    {emoji}
+                  </div>
+                  <p
+                    className={`text-xs font-extrabold uppercase tracking-widest mb-1 ${
+                      taken ? "text-[#5a8508]" : "text-gray-400"
+                    }`}
+                  >
+                    {label}
+                  </p>
+                  {taken ? (
+                    <>
+                      <p className="text-3xl font-extrabold text-[#5a8508] leading-none">{score}%</p>
+                      <div className="mt-3 h-1.5 rounded-full bg-gray-100 overflow-hidden">
+                        <div className="h-full rounded-full bg-[#7FB509]" style={{ width: `${score}%` }} />
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-base font-bold text-gray-400 leading-snug mt-1">Not selected</p>
+                      <p className="text-[11px] text-gray-400 mt-1">
+                        This section wasn&apos;t part of your{" "}
+                        {gedMode === "practice" ? "practice" : "mock"}
+                      </p>
+                    </>
+                  )}
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           {/* Overall + proficiency band */}
@@ -397,15 +470,37 @@ export default function ResultsScreen({
             const overall = Number(gedScores.overall);
             const band = getGedBand(overall);
             return (
-              <div className="border rounded-2xl px-6 py-4 mb-8 text-center bg-gray-50 border-gray-200">
+              <div className="border rounded-2xl px-6 py-4 mb-5 text-center bg-gray-50 border-gray-200">
                 <p className="text-xs font-extrabold uppercase tracking-widest text-gray-400 mb-1">
-                  Overall GED Readiness
+                  Overall score
                 </p>
                 <p className="text-3xl font-extrabold text-gray-900 mb-1">{gedScores.overall}%</p>
                 <p className={`text-sm font-bold ${band.colorClass}`}>{band.label}</p>
               </div>
             );
           })()}
+
+          {gedTopicBreakdown.length > 0 && (
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 mb-8">
+              <p className="text-xs font-extrabold uppercase tracking-widest text-gray-400 mb-3">
+                Topic breakdown
+              </p>
+              <div className="space-y-2.5">
+                {gedTopicBreakdown.slice(0, 12).map((t) => (
+                  <div key={`${t.section}-${t.topic}`} className="flex items-center gap-3">
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-gray-800 truncate">{t.topic}</p>
+                      <p className="text-[11px] text-gray-400 uppercase tracking-wide">{t.section} · {t.correct}/{t.total}</p>
+                    </div>
+                    <p className="text-sm font-bold text-[#5a8508] tabular-nums">{t.percent}%</p>
+                    <div className="w-20 h-1.5 rounded-full bg-gray-100 overflow-hidden">
+                      <div className="h-full rounded-full bg-[#7FB509]" style={{ width: `${t.percent}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </>
 
       ) : isSat ? (
@@ -507,11 +602,11 @@ export default function ResultsScreen({
       {/* ── Action buttons ── */}
       <div className="text-center">
         {isPerfect ? (
-          <button className="px-8 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-full shadow-md hover:shadow-lg transition-all duration-200 cursor-pointer" onClick={onGoHome}>
+          <button className={`px-8 py-3 ${isGed ? "bg-[#7FB509] hover:bg-[#6a9a07]" : "bg-indigo-600 hover:bg-indigo-700"} text-white font-bold rounded-full shadow-md hover:shadow-lg transition-all duration-200 cursor-pointer`} onClick={onGoHome}>
             🏠 Back to Home
           </button>
         ) : (
-          <button className="px-8 py-3 bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-full shadow-md hover:shadow-lg transition-all duration-200 cursor-pointer" onClick={onReview}>
+          <button className={`px-8 py-3 ${isGed ? "bg-[#7FB509] hover:bg-[#6a9a07]" : "bg-emerald-500 hover:bg-emerald-600"} text-white font-bold rounded-full shadow-md hover:shadow-lg transition-all duration-200 cursor-pointer`} onClick={onReview}>
             📝 Review Test
           </button>
         )}

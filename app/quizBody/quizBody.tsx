@@ -41,6 +41,7 @@ interface QuizBodyProps {
   isSat: boolean;
   isGed?: boolean; // NEW
   isPsat?: boolean;
+  isSsat?: boolean;
 
   // Section state — widened to include GED's "rla" | "social"
   quizSection: "math" | "ela" | "science" | "rla" | "social";
@@ -72,6 +73,10 @@ interface QuizBodyProps {
   onNext: () => void;
   onPrev: () => void;
   onSubmit: () => void;
+  /** GED: skip current question (leave unanswered) and advance */
+  onSkip?: () => void;
+  /** GED: submit entire assessment early from any question */
+  onEarlySubmit?: () => void;
 
   // Modal props
   unansweredCount: number;
@@ -98,31 +103,62 @@ interface QuizBodyProps {
   gedUnansweredModal?: { count: number; toLabel: string; isFinal: boolean } | null;
   onGedUnansweredCancel?: () => void;
   onGedUnansweredConfirm?: () => void;
+  /** Early full-assessment submit warning (GED/PSAT/SSAT) */
+  gedEarlySubmitModal?: { count: number; examLabel?: string; modeLabel?: string } | null;
+  onGedEarlySubmitCancel?: () => void;
+  onGedEarlySubmitConfirm?: () => void;
+  finalSubmitConfirmModal?: {
+    examLabel: string;
+    modeLabel: string;
+    unanswered: number;
+  } | null;
+  onFinalSubmitCancel?: () => void;
+  onFinalSubmitConfirm?: () => void;
+  submittingOverlay?: { examLabel: string; modeLabel: string } | null;
 }
+
+// Brand green — used for all GED sections (incl. Social Studies) and grade quizzes
+const BRAND_GREEN = {
+  bg: "bg-[#f0fce8]",
+  border: "border-[#7FB509]",
+  active: "bg-[#7FB509]",
+  label: "text-[#5a8508]",
+  dot: "bg-[#7FB509]",
+} as const;
 
 // Section colour tokens — "rla" and "social" added for GED, everything else unchanged
 const SECTION_THEME = {
-  math:    { bg: "bg-[#f0fce8]", border: "border-[#7FB509]", active: "bg-[#7FB509]", label: "text-[#5a8508]", dot: "bg-[#7FB509]" },
-  ela:     { bg: "bg-[#f0fce8]", border: "border-[#7FB509]", active: "bg-[#7FB509]", label: "text-[#5a8508]", dot: "bg-[#7FB509]" },
-  science: { bg: "bg-[#f0fce8]", border: "border-[#7FB509]", active: "bg-[#7FB509]", label: "text-[#5a8508]", dot: "bg-[#7FB509]" },
+  math:    BRAND_GREEN,
+  ela:     BRAND_GREEN,
+  science: BRAND_GREEN,
   reading: { bg: "bg-teal-50",   border: "border-teal-300",  active: "bg-teal-600",  label: "text-teal-700",  dot: "bg-teal-500"  },
-  // NEW — GED-only keys
-  rla:     { bg: "bg-[#f0fce8]", border: "border-[#7FB509]", active: "bg-[#7FB509]", label: "text-[#5a8508]", dot: "bg-[#7FB509]" },
-  social:  { bg: "bg-violet-50", border: "border-violet-300", active: "bg-violet-600", label: "text-violet-700", dot: "bg-violet-500" },
+  // GED-only keys — same SmartMathz green (no violet)
+  rla:     BRAND_GREEN,
+  social:  BRAND_GREEN,
 
   //PSAT SECTIONS
   rw1:   { bg: "bg-emerald-50", border: "border-emerald-300", active: "bg-emerald-600", label: "text-emerald-700", dot: "bg-emerald-500" },
   rw2:   { bg: "bg-emerald-50", border: "border-emerald-300", active: "bg-emerald-600", label: "text-emerald-700", dot: "bg-emerald-500" },
   math1: { bg: "bg-indigo-50",  border: "border-indigo-300",  active: "bg-indigo-600",  label: "text-indigo-700",  dot: "bg-indigo-500"  },
   math2: { bg: "bg-indigo-50",  border: "border-indigo-300",  active: "bg-indigo-600",  label: "text-indigo-700",  dot: "bg-indigo-500"  },
+  // SSAT SECTIONS
+  quant1: BRAND_GREEN,
+  quant2: BRAND_GREEN,
+  quantitative: BRAND_GREEN,
+  verbal: BRAND_GREEN,
 };
 
 const SECTION_NAME_MAP: Record<string, string> = {
   math: "Math", ela: "ELA", science: "Science", rla: "RLA", social: "Social Studies",
+  rw: "Reading & Writing",
   rw1: "R&W Module 1", rw2: "R&W Module 2", math1: "Math Module 1", math2: "Math Module 2",
+  quant1: "Quantitative 1", quant2: "Quantitative 2", quantitative: "Quantitative",
+  reading: "Reading", verbal: "Verbal",
 };
 
-function getCurrentTheme(quizSection: string, satSection: string, isSat: boolean) {
+function getCurrentTheme(quizSection: string, satSection: string, isSat: boolean, isGed = false, isPsat = false, isSsat = false) {
+  // Entire GED / PSAT / SSAT assessment stays on brand green
+  if (isGed || isPsat || isSsat) return BRAND_GREEN;
   if (isSat) return satSection === "reading" ? SECTION_THEME.reading : SECTION_THEME.math;
   return SECTION_THEME[quizSection as keyof typeof SECTION_THEME] || SECTION_THEME.ela;
 }
@@ -145,6 +181,7 @@ function quizTitle({
   }
   if (testid === "ged") return "SmartMathz GED Readiness Diagnostic";
   if (testid === "psat") return "SmartMathz PSAT Readiness Diagnostic";
+  if (testid === "ssat") return "SmartMathz SSAT Practice Assessment";
   if (testid === "shsat") return "SmartMathz SHSAT Readiness Diagnostic";
   return `${testid} Practice Test`;
 }
@@ -176,7 +213,7 @@ function SectionListItem({
 
 export default function QuizBody({
   testid, stateParam, gradeParam, normalizedGrade,
-  isSATQuiz, isGrade9Or10, isSat, isPsat = false, isGed = false,
+  isSATQuiz, isGrade9Or10, isSat, isPsat = false, isSsat = false, isGed = false,
   includeScience = true,
   quizSection, satSection, isSatReading,
   activeQuestions, currentQuestionIndex, setCurrentQuestionIndex,
@@ -190,6 +227,7 @@ export default function QuizBody({
   onRequestPause,
   onCancelPauseRequest,
   onSelect, onNext, onPrev, onSubmit,
+  onSkip, onEarlySubmit,
   unansweredCount,
   showConfirmModal, showConfirmElaModal, showConfirmSubmissionModal,
   showGradeModal, showScienceModal, showSatModal,
@@ -199,13 +237,19 @@ export default function QuizBody({
   onSkipEla, onTakeEla, onTakeScience, onContinueMath,
   gedTransitionModal, onGedTransitionContinue,
   gedUnansweredModal, onGedUnansweredCancel, onGedUnansweredConfirm,
+  gedEarlySubmitModal, onGedEarlySubmitCancel, onGedEarlySubmitConfirm,
+  finalSubmitConfirmModal, onFinalSubmitCancel, onFinalSubmitConfirm,
+  submittingOverlay,
 }: QuizBodyProps) {
   const [navOpen, setNavOpen] = useState(false);
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [currentQuestionIndex]);
 
-  const theme = getCurrentTheme(quizSection, satSection, isSat);
+  const theme = getCurrentTheme(quizSection, satSection, isSat, isGed, isPsat, isSsat);
+  // Inline fallback so GED (esp. Social Studies) never sticks on a stale violet class
+  const brandActiveStyle =
+    theme === BRAND_GREEN ? ({ backgroundColor: "#7FB509" } as const) : undefined;
   const currentQuestion = activeQuestions[currentQuestionIndex];
 
   const sectionLabel = isSATQuiz
@@ -214,11 +258,17 @@ export default function QuizBody({
       : `${normalizedGrade === "sat" ? "SAT" : "SSAT"} Section: ${satSection === "reading" ? "Reading & Verbal" : "Math"}`
     : `${SECTION_NAME_MAP[quizSection] ?? quizSection} Section`;
 
-  const answeredCount = Object.keys(answers).filter((k) =>
-    activeQuestions.find((q) => q.question === k)
+  const useIdAnswers = isGed || isPsat || isSsat;
+  const usesModuleNav = isGed || isPsat || isSsat;
+
+  const answeredCount = activeQuestions.filter((q) =>
+    useIdAnswers && (q.id || q.answerKey)
+      ? !!answers[q.id || q.answerKey]
+      : !!answers[q.question]
   ).length;
 
-  const isAnswered = (q: any) => !!answers[q.question];
+  const isAnswered = (q: any) =>
+    !!(answers[useIdAnswers && (q.id || q.answerKey) ? q.id || q.answerKey : q.question]);
   const progressPct = activeQuestions.length
     ? (answeredCount / activeQuestions.length) * 100
     : 0;
@@ -226,7 +276,7 @@ export default function QuizBody({
     ? ((currentQuestionIndex + 1) / activeQuestions.length) * 100
     : 0;
 
-  const showSectionBadge = isSATQuiz || isGrade9Or10 || isGed || isPsat;
+  const showSectionBadge = isSATQuiz || isGrade9Or10 || isGed || isPsat || isSsat;
   const title = quizTitle({ testid, stateParam, gradeParam });
 
   if (!currentQuestion) return null;
@@ -257,6 +307,7 @@ export default function QuizBody({
             {showSectionBadge && (
               <span
                 className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-sm font-semibold text-white ${theme.active}`}
+                style={brandActiveStyle}
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-white/90" />
                 {sectionLabel}
@@ -265,6 +316,15 @@ export default function QuizBody({
             <span className="rounded-full bg-neutral-100 px-3 py-1.5 text-sm font-medium text-neutral-600">
               {answeredCount} / {activeQuestions.length} answered
             </span>
+            {usesModuleNav && onEarlySubmit && (
+              <button
+                type="button"
+                onClick={onEarlySubmit}
+                className="inline-flex items-center gap-1.5 rounded-full border border-red-300 bg-red-50 px-3.5 py-1.5 text-sm font-bold text-red-700 hover:bg-red-100 cursor-pointer transition-colors"
+              >
+                Submit Assessment
+              </button>
+            )}
             {onRequestPause && livePauseStatus === "active" && (
               <button
                 type="button"
@@ -284,6 +344,7 @@ export default function QuizBody({
               </button>
             )}
             <Timer
+              key={timerIdentifier}
               duration={timerDuration}
               onTimeUp={onTimeUp}
               identifier={timerIdentifier}
@@ -357,6 +418,7 @@ export default function QuizBody({
           <div className="mb-6 flex items-center gap-3">
             <span
               className={`flex h-10 w-10 items-center justify-center rounded-2xl text-sm font-bold text-white ${theme.active}`}
+              style={brandActiveStyle}
             >
               {currentQuestionIndex + 1}
             </span>
@@ -367,7 +429,7 @@ export default function QuizBody({
               <div className="mt-1 h-1 w-28 overflow-hidden rounded-full bg-neutral-100">
                 <div
                   className={`h-full rounded-full transition-all duration-300 ${theme.active}`}
-                  style={{ width: `${questionPct}%` }}
+                  style={{ width: `${questionPct}%`, ...(brandActiveStyle ?? {}) }}
                 />
               </div>
             </div>
@@ -390,6 +452,11 @@ export default function QuizBody({
             <>
               {(currentQuestion.passage || currentQuestion.story) && (
                 <div className="mb-5 w-full rounded-2xl border border-[#d7e4c0] bg-[#f7fbe9] px-4 py-3 text-left text-sm font-medium leading-relaxed text-[#1a2e05] md:text-base">
+                  {currentQuestion.resources?.find?.((r: any) => r.title)?.title ? (
+                    <p className="mb-2 text-xs font-bold uppercase tracking-widest text-[#5a8508]">
+                      {currentQuestion.resources.find((r: any) => r.title)?.title}
+                    </p>
+                  ) : null}
                   <MathHtml
                     as="div"
                     text={currentQuestion.passage || currentQuestion.story}
@@ -397,7 +464,15 @@ export default function QuizBody({
                   />
                 </div>
               )}
-              {currentQuestion.question.startsWith("https://") ? (
+              {currentQuestion.figureUrl ? (
+                <img
+                  src={currentQuestion.figureUrl}
+                  alt={currentQuestion.figureAlt || `Figure for question ${currentQuestionIndex + 1}`}
+                  className="mb-6 w-full max-w-2xl rounded-2xl border border-neutral-100 bg-white"
+                />
+              ) : null}
+              {typeof currentQuestion.question === "string" &&
+              currentQuestion.question.startsWith("https://") ? (
                 <img
                   src={currentQuestion.question}
                   alt={`Question ${currentQuestionIndex + 1}`}
@@ -429,7 +504,12 @@ export default function QuizBody({
             }`}
           >
             {currentQuestion.options.map((option: string, oi: number) => {
-              const selected = answers[currentQuestion.question] === option;
+              // GED/PSAT banks key answers by question id; other flows use stem text
+              const answerKey =
+                useIdAnswers && (currentQuestion.id || currentQuestion.answerKey)
+                  ? currentQuestion.id || currentQuestion.answerKey
+                  : currentQuestion.question;
+              const selected = answers[answerKey] === option;
               const optionVisual = currentQuestion.optionVisuals?.[oi] || null;
               const showOptLabel =
                 currentQuestion.optionShowLabels?.[oi] ?? !optionVisual;
@@ -441,13 +521,14 @@ export default function QuizBody({
                 <button
                   key={oi}
                   type="button"
-                  onClick={() => onSelect(currentQuestion.question, option)}
+                  onClick={() => onSelect(answerKey, option)}
                   className={`group relative flex gap-3 rounded-2xl border px-4 py-4 text-left transition-all duration-150 md:px-5 md:py-5 cursor-pointer
                     ${largeChoice || optionVisual || imageSrc ? "min-h-28 flex-col items-center justify-center text-center" : "items-start"}
                     ${selected
                       ? `${theme.active} border-transparent text-white`
                       : "border-neutral-200 bg-neutral-50 text-neutral-700 hover:border-[#7FB509] hover:bg-[#f0fce8]"
                     }`}
+                  style={selected ? brandActiveStyle : undefined}
                 >
                   <span
                     className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold
@@ -495,37 +576,49 @@ export default function QuizBody({
             })}
           </div>
 
-          <div className="mt-8 flex items-center justify-between border-t border-neutral-100 pt-5">
-            <button
-              type="button"
-              onClick={onPrev}
-              disabled={currentQuestionIndex === 0}
-              className={`rounded-full px-5 py-2.5 text-sm font-semibold transition-all duration-150
-                ${currentQuestionIndex === 0
-                  ? "cursor-not-allowed bg-neutral-100 text-neutral-300"
-                  : "cursor-pointer bg-[#7FB509] text-white hover:bg-[#6a9a07]"
-                }`}
-            >
-              ← Previous
-            </button>
+          <div className="mt-8 flex flex-col gap-3 border-t border-neutral-100 pt-5">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={onPrev}
+                disabled={currentQuestionIndex === 0}
+                className={`rounded-full px-5 py-2.5 text-sm font-semibold transition-all duration-150
+                  ${currentQuestionIndex === 0
+                    ? "cursor-not-allowed bg-neutral-100 text-neutral-300"
+                    : "cursor-pointer bg-[#7FB509] text-white hover:bg-[#6a9a07]"
+                  }`}
+              >
+                ← Previous
+              </button>
 
-            {currentQuestionIndex < activeQuestions.length - 1 ? (
-              <button
-                type="button"
-                onClick={onNext}
-                className="cursor-pointer rounded-full bg-[#7FB509] px-5 py-2.5 text-sm font-semibold text-white transition-all duration-150 hover:bg-[#6a9a07]"
-              >
-                Next →
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onSubmit}
-                className="cursor-pointer rounded-full bg-red-500 px-6 py-2.5 text-sm font-semibold text-white transition-all duration-150 hover:bg-red-600"
-              >
-                Submit Quiz
-              </button>
-            )}
+              {usesModuleNav && onSkip && (
+                <button
+                  type="button"
+                  onClick={onSkip}
+                  className="cursor-pointer rounded-full border-2 border-neutral-200 bg-white px-5 py-2.5 text-sm font-semibold text-neutral-600 transition-all duration-150 hover:border-neutral-300 hover:bg-neutral-50"
+                >
+                  Skip
+                </button>
+              )}
+
+              {currentQuestionIndex < activeQuestions.length - 1 ? (
+                <button
+                  type="button"
+                  onClick={onNext}
+                  className="cursor-pointer rounded-full bg-[#7FB509] px-5 py-2.5 text-sm font-semibold text-white transition-all duration-150 hover:bg-[#6a9a07]"
+                >
+                  Next →
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onSubmit}
+                  className="cursor-pointer rounded-full bg-red-500 px-6 py-2.5 text-sm font-semibold text-white transition-all duration-150 hover:bg-red-600"
+                >
+                  {usesModuleNav ? "Finish Section" : "Submit Quiz"}
+                </button>
+              )}
+            </div>
           </div>
         </section>
 
@@ -535,6 +628,7 @@ export default function QuizBody({
             type="button"
             onClick={() => setNavOpen((p) => !p)}
             className={`mb-2 flex w-full items-center justify-between rounded-2xl px-4 py-3 text-sm font-semibold text-white lg:hidden ${theme.active}`}
+            style={brandActiveStyle}
           >
             <span>Question Navigator</span>
             <span>{navOpen ? "Hide" : "Show"}</span>
@@ -699,6 +793,30 @@ export default function QuizBody({
                 </div>
               </div>
             )}
+
+            {isSsat && (
+              <div className="mt-5 border-t border-neutral-100 pt-4">
+                <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.16em] text-neutral-400">
+                  Sections
+                </p>
+                <div className="flex flex-col gap-1">
+                  {[
+                    { key: "quant1", label: "Quantitative 1", theme: SECTION_THEME.quant1 },
+                    { key: "quantitative", label: "Quantitative", theme: SECTION_THEME.quantitative },
+                    { key: "reading", label: "Reading", theme: SECTION_THEME.reading },
+                    { key: "verbal", label: "Verbal", theme: SECTION_THEME.verbal },
+                    { key: "quant2", label: "Quantitative 2", theme: SECTION_THEME.quant2 },
+                  ].map(({ key, label, theme: t }) => (
+                    <SectionListItem
+                      key={key}
+                      label={label}
+                      active={quizSection === key}
+                      theme={t}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </aside>
       </main>
@@ -726,6 +844,13 @@ export default function QuizBody({
         gedUnansweredModal={gedUnansweredModal}
         onGedUnansweredCancel={onGedUnansweredCancel}
         onGedUnansweredConfirm={onGedUnansweredConfirm}
+        gedEarlySubmitModal={gedEarlySubmitModal}
+        onGedEarlySubmitCancel={onGedEarlySubmitCancel}
+        onGedEarlySubmitConfirm={onGedEarlySubmitConfirm}
+        finalSubmitConfirmModal={finalSubmitConfirmModal}
+        onFinalSubmitCancel={onFinalSubmitCancel}
+        onFinalSubmitConfirm={onFinalSubmitConfirm}
+        submittingOverlay={submittingOverlay}
       />
     </div>
   );

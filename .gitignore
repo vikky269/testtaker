@@ -24,9 +24,19 @@
 .DS_Store
 *.pem
 .tmp-docx/
+.tmp-ged-import/
+.tmp-psat-import/
+.tmp-ssat-import/
+tmp/
+eng.traineddata
+*.zip
 
-# Local UK source PDFs / crop tooling (app uses app/data/questionBanks/uk + public/uk)
+# Local source banks (imported into Supabase; not shipped in git)
 /UK QUESTION BANK/
+/GED QUESTION BANKS/
+/PSAT QUESTION BANK/
+/SSAT_QUESTION_BANK_v2/
+/SHSAT/
 
 # debug
 npm-debug.log*

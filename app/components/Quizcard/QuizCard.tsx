@@ -20,7 +20,7 @@ const gradeOptions       = ["Grade 3", "Grade 4", "Grade 5", "Grade 6", "Grade 7
 const quizassesmentOptions = [
   "Pre-K", "Kindergarten", "1st Grade", "2nd Grade", "3rd Grade", "4th Grade",
   "5th Grade", "6th Grade", "7th Grade", "8th Grade", "9th Grade", "10th Grade",
-  "11th Grade", "12th Grade", "SSAT", "ALGEBRA 1", "GEOMETRY", "ALGEBRA 2", "SAT",
+  "11th Grade", "12th Grade", "ALGEBRA 1", "GEOMETRY", "ALGEBRA 2", "SAT",
 ];
 const ukYearOptions = [
   "Year 1", "Year 2", "Year 3", "Year 4", "Year 5", "Year 6",
@@ -69,7 +69,7 @@ const DIFFICULTY_COLOR: Record<string, string> = {
 };
 
 // ── Quiz Card ────────────────────────────────────────────────
-function QuizCard({ id, imageSrc, title, level, category,  time, questions }: QuizCardProps) {
+function QuizCard({ id, imageSrc, title, level, category, description, time, questions }: QuizCardProps) {
   const [selectedTest, setSelectedTest]     = useState<string | null>(null);
   const [isStateTest, setIsStateTest]       = useState(false);
   const [isQuizAssessment, setIsQuizAssessment] = useState(false);
@@ -80,10 +80,67 @@ function QuizCard({ id, imageSrc, title, level, category,  time, questions }: Qu
   const [passcodeInput, setPasscodeInput]   = useState("");
   const [passcodeError, setPasscodeError]   = useState("");
   const [showGedIntro, setShowGedIntro] = useState(false);
+  const [gedMode, setGedMode] = useState<"diagnostic" | "practice" | "mock">("diagnostic");
+  const [gedConfigStep, setGedConfigStep] = useState<"mode" | "config">("mode");
+  const [gedPracticeSection, setGedPracticeSection] = useState<"math" | "rla" | "science" | "social">("math");
+  const [gedPracticeCount, setGedPracticeCount] = useState(20);
+  const [gedPracticeTimed, setGedPracticeTimed] = useState(true);
+  const [gedPracticeDifficulty, setGedPracticeDifficulty] = useState<"all" | "easy" | "intermediate" | "hard">("all");
+  const [gedMockSection, setGedMockSection] = useState<"all" | "math" | "rla" | "science" | "social">("all");
+  const [gedLaunchQuery, setGedLaunchQuery] = useState("");
   const [showPSatIntro, setShowPSatIntro] = useState(false);
+  const [psatMode, setPsatMode] = useState<"practice" | "mock">("mock");
+  const [psatConfigStep, setPsatConfigStep] = useState<"mode" | "config">("mode");
+  const [psatLevel, setPsatLevel] = useState<"psat_8_9" | "psat_10" | "psat_nmsqt">("psat_10");
+  const [psatPracticeSubject, setPsatPracticeSubject] = useState<"math" | "rw">("math");
+  const [psatPracticeCount, setPsatPracticeCount] = useState(20);
+  const [psatPracticeTimed, setPsatPracticeTimed] = useState(true);
+  const [psatPracticeDifficulty, setPsatPracticeDifficulty] = useState<"all" | "easy" | "intermediate" | "hard">("all");
+  const [psatMockScope, setPsatMockScope] = useState<"full" | "math" | "rw">("full");
+  const [psatLaunchQuery, setPsatLaunchQuery] = useState("");
+  const [showSsatIntro, setShowSsatIntro] = useState(false);
+  const [ssatMode, setSsatMode] = useState<"practice" | "mock">("mock");
+  const [ssatConfigStep, setSsatConfigStep] = useState<"mode" | "config">("mode");
+  const [ssatLevel, setSsatLevel] = useState<"elementary_3" | "elementary_4" | "middle" | "upper">("middle");
+  const [ssatPracticeSubject, setSsatPracticeSubject] = useState<"quantitative" | "reading" | "verbal">("quantitative");
+  const [ssatPracticeCount, setSsatPracticeCount] = useState(20);
+  const [ssatPracticeTimed, setSsatPracticeTimed] = useState(true);
+  const [ssatPracticeDifficulty, setSsatPracticeDifficulty] = useState<"all" | "easy" | "intermediate" | "hard">("all");
+  const [ssatMockScope, setSsatMockScope] = useState<"full" | "quantitative" | "reading" | "verbal">("full");
+  const [ssatLaunchQuery, setSsatLaunchQuery] = useState("");
   const [showShsatIntro, setShowShsatIntro] = useState(false);
   const [showUkComingSoon, setShowUkComingSoon] = useState(false);
   const router = useRouter();
+
+  const buildGedLaunchQuery = () => {
+    if (gedMode === "practice") {
+      const diffs =
+        gedPracticeDifficulty === "all" ? "" : `&difficulties=${gedPracticeDifficulty}`;
+      return `?mode=practice&section=${gedPracticeSection}&count=${gedPracticeCount}&timed=${gedPracticeTimed ? "1" : "0"}${diffs}&fresh=1`;
+    }
+    if (gedMode === "mock") {
+      return `?mode=mock&section=${gedMockSection}&fresh=1`;
+    }
+    return `?mode=diagnostic&fresh=1`;
+  };
+
+  const buildPsatLaunchQuery = () => {
+    if (psatMode === "practice") {
+      const diffs =
+        psatPracticeDifficulty === "all" ? "" : `&difficulties=${psatPracticeDifficulty}`;
+      return `?mode=practice&level=${psatLevel}&subject=${psatPracticeSubject}&count=${psatPracticeCount}&timed=${psatPracticeTimed ? "1" : "0"}${diffs}&fresh=1`;
+    }
+    return `?mode=mock&level=${psatLevel}&scope=${psatMockScope}&fresh=1`;
+  };
+
+  const buildSsatLaunchQuery = () => {
+    if (ssatMode === "practice") {
+      const diffs =
+        ssatPracticeDifficulty === "all" ? "" : `&difficulties=${ssatPracticeDifficulty}`;
+      return `?mode=practice&level=${ssatLevel}&subject=${ssatPracticeSubject}&count=${ssatPracticeCount}&timed=${ssatPracticeTimed ? "1" : "0"}${diffs}&fresh=1`;
+    }
+    return `?mode=mock&level=${ssatLevel}&scope=${ssatMockScope}&writing=1&fresh=1`;
+  };
 
   const gradePickerOptions = isUkQuizAssessment
     ? ukYearOptions
@@ -98,6 +155,8 @@ function QuizCard({ id, imageSrc, title, level, category,  time, questions }: Qu
       setIsQuizAssessment(true); setIsUkQuizAssessment(false); setIsStateTest(false); setStep(2);
     } else if (testId === "uk-quiz-assessment") {
       setIsUkQuizAssessment(true); setIsQuizAssessment(false); setIsStateTest(false); setStep(2);
+    } else if (testId === "ssat") {
+      setSelectedGrade("SSAT"); setShowSsatIntro(true); return;
     } else if (testId === "ged") {
       setSelectedGrade("GED"); setShowGedIntro(true); return;
     } else if (testId === "psat") {
@@ -127,8 +186,18 @@ function QuizCard({ id, imageSrc, title, level, category,  time, questions }: Qu
     if (!selectedGrade) return;
     const expected = generatePasscode(selectedGrade);
     if (passcodeInput.trim().toUpperCase() === expected) {
-      if (selectedGrade === "GED") { router.push(`/quiz/ged`); return; }
-      if (selectedGrade === "PSAT") { router.push(`/quiz/psat`); return; }
+      if (selectedGrade === "SSAT") {
+        router.push(`/quiz/ssat${ssatLaunchQuery || "?mode=mock&level=middle&scope=full&writing=1&fresh=1"}`);
+        return;
+      }
+      if (selectedGrade === "GED") {
+        router.push(`/quiz/ged${gedLaunchQuery || "?mode=diagnostic&fresh=1"}`);
+        return;
+      }
+      if (selectedGrade === "PSAT") {
+        router.push(`/quiz/psat${psatLaunchQuery || "?mode=mock&level=psat_10&scope=full&fresh=1"}`);
+        return;
+      }
       if (selectedGrade === "SHSAT") {
         localStorage.removeItem("shsatAttempt");
         router.push(`/quiz/shsat`);
@@ -204,12 +273,22 @@ function QuizCard({ id, imageSrc, title, level, category,  time, questions }: Qu
 
           {/* Meta row */}
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
-            <span className="flex items-center gap-1">
-              <Star className="w-3.5 h-3.5 text-[#7FB509]" />{level}
-            </span>
-            <span className="text-gray-300">|</span>
+            {level ? (
+              <>
+                <span className="flex items-center gap-1">
+                  <Star className="w-3.5 h-3.5 text-[#7FB509]" />{level}
+                </span>
+                <span className="text-gray-300">|</span>
+              </>
+            ) : null}
             <span>{category}</span>
           </div>
+
+          {description ? (
+            <p className="text-xs leading-relaxed text-gray-500 line-clamp-3">
+              {description}
+            </p>
+          ) : null}
 
           {/* Stats */}
           <div className="flex items-center gap-4 text-xs text-gray-400 mt-auto">
@@ -240,88 +319,517 @@ function QuizCard({ id, imageSrc, title, level, category,  time, questions }: Qu
 
       {showGedIntro && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden max-h-[90vh] overflow-y-auto">
             <div className="bg-[#1a2e05] px-6 py-5 text-white">
               <p className="text-xs font-bold uppercase tracking-widest text-[#a3d926] mb-1">SmartMathz</p>
-              <h2 className="text-xl font-bold">GED Readiness Diagnostic</h2>
+              <h2 className="text-xl font-bold">
+                {gedConfigStep === "mode" ? "GED Assessment" : gedMode === "practice" ? "Practice setup" : gedMode === "mock" ? "Mock GED setup" : "Diagnostic"}
+              </h2>
             </div>
             <div className="px-6 py-5">
-              <p className="text-sm text-gray-500 mb-4">
-                Before you begin, here's what to expect:
-              </p>
-              <div className="space-y-2.5 mb-5">
-                {[
-                  { label: "Mathematical Reasoning", meta: "24 questions · ~40 min" },
-                  { label: "Reasoning Through Language Arts", meta: "22 questions · ~35 min" },
-                  { label: "Science", meta: "19 questions · ~25 min" },
-                  { label: "Social Studies", meta: "15 questions · ~20 min" },
-                ].map(s => (
-                  <div key={s.label} className="flex items-center justify-between bg-gray-50 rounded-xl px-4 py-2.5">
-                    <span className="text-sm font-semibold text-gray-800">{s.label}</span>
-                    <span className="text-xs text-gray-400">{s.meta}</span>
+              {gedConfigStep === "mode" ? (
+                <>
+                  <p className="text-sm text-gray-500 mb-4">Choose how you want to practice (MCQ only — no essay):</p>
+                  <div className="space-y-2.5 mb-5">
+                    {[
+                      { id: "diagnostic" as const, title: "Diagnostic", desc: "80 questions across all 4 subjects · ~2 hours · feedback after submit" },
+                      { id: "practice" as const, title: "Practice", desc: "10–50 questions in one subject · optional timer · feedback after each answer" },
+                      { id: "mock" as const, title: "Mock GED", desc: "Full 4-subject mock or one subject · official-style timing (Math 46 / RLA 46 / Science 34 / Social 35)" },
+                    ].map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setGedMode(m.id)}
+                        className={`w-full text-left rounded-xl px-4 py-3 border-2 transition-colors cursor-pointer ${
+                          gedMode === m.id
+                            ? "border-[#7FB509] bg-[#f0fce8]"
+                            : "border-gray-100 bg-gray-50 hover:border-gray-200"
+                        }`}
+                      >
+                        <p className="text-sm font-bold text-gray-900">{m.title}</p>
+                        <p className="text-xs text-gray-500 mt-0.5">{m.desc}</p>
+                      </button>
+                    ))}
                   </div>
-                ))}
-              </div>
-              <div className="bg-amber-50 border border-amber-100 rounded-xl px-4 py-3 mb-5">
-                <p className="text-xs text-amber-800">
-                  📌 Total time: ~2 hours. Each section is timed separately — once you move to the next section
-                  you can't go back. Find a quiet space with a stable connection before starting.
-                </p>
-              </div>
-              <div className="flex gap-3">
-                <button onClick={() => setShowGedIntro(false)}
-                  className="flex-1 py-3 text-sm font-bold border border-gray-200 text-gray-600 rounded-xl hover:bg-gray-50 cursor-pointer transition-colors">
-                  Cancel
-                </button>
-                <button onClick={() => { setShowGedIntro(false); setStep(3); setSelectedTest("ged"); }}
-                  className="flex-1 py-3 text-sm font-bold bg-[#7FB509] hover:bg-[#6a9a07] text-white rounded-xl cursor-pointer transition-colors">
-                  I'm Ready →
-                </button>
-              </div>
+                  <div className="flex gap-3">
+                    <button onClick={() => { setShowGedIntro(false); setGedConfigStep("mode"); }}
+                      className="flex-1 py-3 text-sm font-bold border border-gray-200 text-gray-600 rounded-xl hover:bg-gray-50 cursor-pointer transition-colors">
+                      Cancel
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (gedMode === "diagnostic") {
+                          const q = "?mode=diagnostic&fresh=1";
+                          setGedLaunchQuery(q);
+                          setShowGedIntro(false);
+                          setStep(3);
+                          setSelectedTest("ged");
+                        } else {
+                          setGedConfigStep("config");
+                        }
+                      }}
+                      className="flex-1 py-3 text-sm font-bold bg-[#7FB509] hover:bg-[#6a9a07] text-white rounded-xl cursor-pointer transition-colors">
+                      Continue →
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {gedMode === "practice" && (
+                    <div className="space-y-4 mb-5">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2">Subject</p>
+                        <div className="grid grid-cols-2 gap-2">
+                          {([
+                            ["math", "Math"],
+                            ["rla", "RLA"],
+                            ["science", "Science"],
+                            ["social", "Social Studies"],
+                          ] as const).map(([id, label]) => (
+                            <button key={id} type="button" onClick={() => setGedPracticeSection(id)}
+                              className={`py-2.5 text-sm font-semibold rounded-xl border cursor-pointer ${
+                                gedPracticeSection === id ? "border-[#7FB509] bg-[#f0fce8] text-[#5a8508]" : "border-gray-200 text-gray-700"
+                              }`}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2">Questions: {gedPracticeCount}</p>
+                        <input type="range" min={10} max={50} step={5} value={gedPracticeCount}
+                          onChange={(e) => setGedPracticeCount(Number(e.target.value))}
+                          className="w-full accent-[#7FB509] cursor-pointer" />
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2">Difficulty</p>
+                        <div className="grid grid-cols-2 gap-2">
+                          {([
+                            ["all", "All"],
+                            ["easy", "Easy"],
+                            ["intermediate", "Intermediate"],
+                            ["hard", "Hard"],
+                          ] as const).map(([id, label]) => (
+                            <button key={id} type="button" onClick={() => setGedPracticeDifficulty(id)}
+                              className={`py-2.5 text-sm font-semibold rounded-xl border cursor-pointer ${
+                                gedPracticeDifficulty === id ? "border-[#7FB509] bg-[#f0fce8] text-[#5a8508]" : "border-gray-200 text-gray-700"
+                              }`}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                      <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                        <input type="checkbox" checked={gedPracticeTimed} onChange={(e) => setGedPracticeTimed(e.target.checked)}
+                          className="accent-[#7FB509] w-4 h-4" />
+                        Timed practice (~90s per question)
+                      </label>
+                    </div>
+                  )}
+                  {gedMode === "mock" && (
+                    <div className="mb-5">
+                      <p className="text-sm text-gray-500 mb-3">
+                        Choose a full mock (all 4 subjects in order) or a single timed subject:
+                      </p>
+                      <div className="space-y-2">
+                        <button
+                          type="button"
+                          onClick={() => setGedMockSection("all")}
+                          className={`w-full text-left rounded-xl px-4 py-3 border-2 cursor-pointer ${
+                            gedMockSection === "all" ? "border-[#7FB509] bg-[#f0fce8]" : "border-gray-100 bg-gray-50"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="text-sm font-semibold text-gray-800">Full Mock GED</span>
+                            <span className="text-xs text-gray-400 whitespace-nowrap">161 Q · ~3 hrs 20 min</span>
+                          </div>
+                          <p className="text-xs text-gray-500 mt-1">
+                            Math → RLA → Science → Social Studies. Finish one subject to unlock the next; submit after the last section.
+                          </p>
+                        </button>
+                        {([
+                          ["math", "Mathematical Reasoning", "46 Q · 50 min"],
+                          ["rla", "RLA (MCQ only)", "46 Q · 60 min"],
+                          ["science", "Science", "34 Q · 45 min"],
+                          ["social", "Social Studies", "35 Q · 45 min"],
+                        ] as const).map(([id, label, meta]) => (
+                          <button key={id} type="button" onClick={() => setGedMockSection(id)}
+                            className={`w-full flex items-center justify-between rounded-xl px-4 py-3 border-2 cursor-pointer ${
+                              gedMockSection === id ? "border-[#7FB509] bg-[#f0fce8]" : "border-gray-100 bg-gray-50"
+                            }`}>
+                            <span className="text-sm font-semibold text-gray-800">{label}</span>
+                            <span className="text-xs text-gray-400">{meta}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <div className="flex gap-3">
+                    <button onClick={() => setGedConfigStep("mode")}
+                      className="flex-1 py-3 text-sm font-bold border border-gray-200 text-gray-600 rounded-xl hover:bg-gray-50 cursor-pointer transition-colors">
+                      Back
+                    </button>
+                    <button
+                      onClick={() => {
+                        const q = buildGedLaunchQuery();
+                        setGedLaunchQuery(q);
+                        setShowGedIntro(false);
+                        setGedConfigStep("mode");
+                        setStep(3);
+                        setSelectedTest("ged");
+                      }}
+                      className="flex-1 py-3 text-sm font-bold bg-[#7FB509] hover:bg-[#6a9a07] text-white rounded-xl cursor-pointer transition-colors">
+                      I&apos;m Ready →
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>
       )}
 
 
-      {showPSatIntro && (
+      {showSsatIntro && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden max-h-[90vh] overflow-y-auto">
             <div className="bg-[#1a2e05] px-6 py-5 text-white">
               <p className="text-xs font-bold uppercase tracking-widest text-[#a3d926] mb-1">SmartMathz</p>
-              <h2 className="text-xl font-bold">PSAT Evaluation</h2>
+              <h2 className="text-xl font-bold">
+                {ssatConfigStep === "mode"
+                  ? "SSAT Assessment"
+                  : ssatMode === "practice"
+                    ? "Practice setup"
+                    : "Mock SSAT setup"}
+              </h2>
             </div>
             <div className="px-6 py-5">
-              <p className="text-sm text-gray-500 mb-4">Before you begin, here's what to expect:</p>
-              <div className="space-y-2.5 mb-5">
-                {[
-                  { label: "Reading & Writing — Module 1", meta: "27 questions · 32 min" },
-                  { label: "Reading & Writing — Module 2", meta: "27 questions · 32 min" },
-                  { label: "Math — Module 1", meta: "22 questions · 35 min" },
-                  { label: "Math — Module 2", meta: "22 questions · 35 min" },
-                ].map(s => (
-                  <div key={s.label} className="flex items-center justify-between bg-gray-50 rounded-xl px-4 py-2.5">
-                    <span className="text-sm font-semibold text-gray-800">{s.label}</span>
-                    <span className="text-xs text-gray-400">{s.meta}</span>
+              {ssatConfigStep === "mode" ? (
+                <>
+                  <p className="text-sm text-gray-500 mb-4">Choose how you want to practice (MCQ + optional writing):</p>
+                  <div className="space-y-2.5 mb-5">
+                    {[
+                      { id: "practice" as const, title: "Practice", desc: "10–50 questions in Quantitative, Reading, or Verbal · optional timer · feedback after each answer" },
+                      { id: "mock" as const, title: "Mock SSAT", desc: "Full Mock by level (Elementary 88 Q / Middle–Upper 150 Q) or single subject · timed sections · writing sample" },
+                    ].map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setSsatMode(m.id)}
+                        className={`w-full text-left rounded-xl px-4 py-3 border-2 transition-colors cursor-pointer ${
+                          ssatMode === m.id
+                            ? "border-[#7FB509] bg-[#f0fce8]"
+                            : "border-gray-100 bg-gray-50 hover:border-gray-200"
+                        }`}
+                      >
+                        <p className="text-sm font-bold text-gray-900">{m.title}</p>
+                        <p className="text-xs text-gray-500 mt-0.5">{m.desc}</p>
+                      </button>
+                    ))}
                   </div>
-                ))}
-              </div>
-              <div className="bg-amber-50 border border-amber-100 rounded-xl px-4 py-3 mb-5">
-                <p className="text-xs text-amber-800">
-                  📌 Your questions are randomly drawn — no two students see the same set. Each module is timed
-                  separately, and once you move on you can't go back. Find a quiet space before starting.
-                </p>
-              </div>
-              <div className="flex gap-3">
-                <button onClick={() => setShowPSatIntro(false)}
-                  className="flex-1 py-3 text-sm font-bold border border-gray-200 text-gray-600 rounded-xl hover:bg-gray-50 cursor-pointer transition-colors">
-                  Cancel
-                </button>
-                <button onClick={() => { setShowPSatIntro(false); setStep(3); setSelectedTest("psat"); }}
-                  className="flex-1 py-3 text-sm font-bold bg-[#7FB509] hover:bg-[#6a9a07] text-white rounded-xl cursor-pointer transition-colors">
-                  I'm Ready →
-                </button>
-              </div>
+                  <div className="flex gap-3">
+                    <button onClick={() => { setShowSsatIntro(false); setSsatConfigStep("mode"); }}
+                      className="flex-1 py-3 text-sm font-bold border border-gray-200 text-gray-600 rounded-xl hover:bg-gray-50 cursor-pointer transition-colors">
+                      Cancel
+                    </button>
+                    <button
+                      onClick={() => setSsatConfigStep("config")}
+                      className="flex-1 py-3 text-sm font-bold bg-[#7FB509] hover:bg-[#6a9a07] text-white rounded-xl cursor-pointer transition-colors">
+                      Continue →
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="mb-4">
+                    <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2">Level</p>
+                    <div className="grid grid-cols-1 gap-2">
+                      {([
+                        ["elementary_3", "Elementary Grade 3"],
+                        ["elementary_4", "Elementary Grade 4"],
+                        ["middle", "Middle Level (grades 5–7)"],
+                        ["upper", "Upper Level (grades 8–11)"],
+                      ] as const).map(([id, label]) => (
+                        <button key={id} type="button" onClick={() => setSsatLevel(id)}
+                          className={`py-2.5 text-sm font-semibold rounded-xl border cursor-pointer ${
+                            ssatLevel === id ? "border-[#7FB509] bg-[#f0fce8] text-[#5a8508]" : "border-gray-200 text-gray-700"
+                          }`}>{label}</button>
+                      ))}
+                    </div>
+                  </div>
+                  {ssatMode === "practice" && (
+                    <div className="space-y-4 mb-5">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2">Subject</p>
+                        <div className="grid grid-cols-1 gap-2">
+                          {([
+                            ["quantitative", "Quantitative"],
+                            ["reading", "Reading"],
+                            ["verbal", "Verbal"],
+                          ] as const).map(([id, label]) => (
+                            <button key={id} type="button" onClick={() => setSsatPracticeSubject(id)}
+                              className={`py-2.5 text-sm font-semibold rounded-xl border cursor-pointer ${
+                                ssatPracticeSubject === id ? "border-[#7FB509] bg-[#f0fce8] text-[#5a8508]" : "border-gray-200 text-gray-700"
+                              }`}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2">Questions: {ssatPracticeCount}</p>
+                        <input type="range" min={10} max={50} step={5} value={ssatPracticeCount}
+                          onChange={(e) => setSsatPracticeCount(Number(e.target.value))}
+                          className="w-full accent-[#7FB509] cursor-pointer" />
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2">Difficulty</p>
+                        <div className="grid grid-cols-2 gap-2">
+                          {([
+                            ["all", "All"],
+                            ["easy", "Easy"],
+                            ["intermediate", "Intermediate"],
+                            ["hard", "Hard"],
+                          ] as const).map(([id, label]) => (
+                            <button key={id} type="button" onClick={() => setSsatPracticeDifficulty(id)}
+                              className={`py-2.5 text-sm font-semibold rounded-xl border cursor-pointer ${
+                                ssatPracticeDifficulty === id ? "border-[#7FB509] bg-[#f0fce8] text-[#5a8508]" : "border-gray-200 text-gray-700"
+                              }`}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                      <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                        <input type="checkbox" checked={ssatPracticeTimed} onChange={(e) => setSsatPracticeTimed(e.target.checked)}
+                          className="accent-[#7FB509] w-4 h-4" />
+                        Timed practice (~90s per question)
+                      </label>
+                    </div>
+                  )}
+                  {ssatMode === "mock" && (
+                    <div className="mb-5">
+                      <p className="text-sm text-gray-500 mb-3">
+                        Choose a full official-style mock or a single timed subject:
+                      </p>
+                      <div className="space-y-2">
+                        <button
+                          type="button"
+                          onClick={() => setSsatMockScope("full")}
+                          className={`w-full text-left rounded-xl px-4 py-3 border-2 cursor-pointer ${
+                            ssatMockScope === "full" ? "border-[#7FB509] bg-[#f0fce8]" : "border-gray-100 bg-gray-50"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="text-sm font-semibold text-gray-800">Full Mock SSAT</span>
+                            <span className="text-xs text-gray-400 whitespace-nowrap">
+                              {ssatLevel.startsWith("elementary") ? "88 Q" : "150 Q"}
+                            </span>
+                          </div>
+                          <p className="text-xs text-gray-500 mt-1">
+                            Timed scored sections + unscored writing sample
+                          </p>
+                        </button>
+                        {([
+                          ["quantitative", "Quantitative only", "30 Q"],
+                          ["reading", "Reading only", "35 Q"],
+                          ["verbal", "Verbal only", "40 Q"],
+                        ] as const).map(([id, label, meta]) => (
+                          <button key={id} type="button" onClick={() => setSsatMockScope(id)}
+                            className={`w-full flex items-center justify-between rounded-xl px-4 py-3 border-2 cursor-pointer ${
+                              ssatMockScope === id ? "border-[#7FB509] bg-[#f0fce8]" : "border-gray-100 bg-gray-50"
+                            }`}>
+                            <span className="text-sm font-semibold text-gray-800">{label}</span>
+                            <span className="text-xs text-gray-400">{meta}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <div className="flex gap-3">
+                    <button onClick={() => setSsatConfigStep("mode")}
+                      className="flex-1 py-3 text-sm font-bold border border-gray-200 text-gray-600 rounded-xl hover:bg-gray-50 cursor-pointer transition-colors">
+                      Back
+                    </button>
+                    <button
+                      onClick={() => {
+                        const q = buildSsatLaunchQuery();
+                        setSsatLaunchQuery(q);
+                        setShowSsatIntro(false);
+                        setSsatConfigStep("mode");
+                        setStep(3);
+                        setSelectedTest("ssat");
+                      }}
+                      className="flex-1 py-3 text-sm font-bold bg-[#7FB509] hover:bg-[#6a9a07] text-white rounded-xl cursor-pointer transition-colors">
+                      I&apos;m Ready →
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showPSatIntro && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden max-h-[90vh] overflow-y-auto">
+            <div className="bg-[#1a2e05] px-6 py-5 text-white">
+              <p className="text-xs font-bold uppercase tracking-widest text-[#a3d926] mb-1">SmartMathz</p>
+              <h2 className="text-xl font-bold">
+                {psatConfigStep === "mode"
+                  ? "PSAT Assessment"
+                  : psatMode === "practice"
+                    ? "Practice setup"
+                    : "Mock PSAT setup"}
+              </h2>
+            </div>
+            <div className="px-6 py-5">
+              {psatConfigStep === "mode" ? (
+                <>
+                  <p className="text-sm text-gray-500 mb-4">Choose how you want to practice (MCQ only):</p>
+                  <div className="space-y-2.5 mb-5">
+                    {[
+                      { id: "practice" as const, title: "Practice", desc: "10–50 questions in Math or Reading & Writing · optional timer · feedback after each answer" },
+                      { id: "mock" as const, title: "Mock PSAT", desc: "Official Full Mock (98 Q) or Math-only / R&W-only · timed modules" },
+                    ].map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setPsatMode(m.id)}
+                        className={`w-full text-left rounded-xl px-4 py-3 border-2 transition-colors cursor-pointer ${
+                          psatMode === m.id
+                            ? "border-[#7FB509] bg-[#f0fce8]"
+                            : "border-gray-100 bg-gray-50 hover:border-gray-200"
+                        }`}
+                      >
+                        <p className="text-sm font-bold text-gray-900">{m.title}</p>
+                        <p className="text-xs text-gray-500 mt-0.5">{m.desc}</p>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex gap-3">
+                    <button onClick={() => { setShowPSatIntro(false); setPsatConfigStep("mode"); }}
+                      className="flex-1 py-3 text-sm font-bold border border-gray-200 text-gray-600 rounded-xl hover:bg-gray-50 cursor-pointer transition-colors">
+                      Cancel
+                    </button>
+                    <button
+                      onClick={() => setPsatConfigStep("config")}
+                      className="flex-1 py-3 text-sm font-bold bg-[#7FB509] hover:bg-[#6a9a07] text-white rounded-xl cursor-pointer transition-colors">
+                      Continue →
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="mb-4">
+                    <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2">Level</p>
+                    <div className="grid grid-cols-1 gap-2">
+                      {([
+                        ["psat_8_9", "PSAT 8/9"],
+                        ["psat_10", "PSAT 10"],
+                        ["psat_nmsqt", "PSAT/NMSQT"],
+                      ] as const).map(([id, label]) => (
+                        <button key={id} type="button" onClick={() => setPsatLevel(id)}
+                          className={`py-2.5 text-sm font-semibold rounded-xl border cursor-pointer ${
+                            psatLevel === id ? "border-[#7FB509] bg-[#f0fce8] text-[#5a8508]" : "border-gray-200 text-gray-700"
+                          }`}>{label}</button>
+                      ))}
+                    </div>
+                  </div>
+                  {psatMode === "practice" && (
+                    <div className="space-y-4 mb-5">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2">Subject</p>
+                        <div className="grid grid-cols-2 gap-2">
+                          {([
+                            ["math", "Math"],
+                            ["rw", "Reading & Writing"],
+                          ] as const).map(([id, label]) => (
+                            <button key={id} type="button" onClick={() => setPsatPracticeSubject(id)}
+                              className={`py-2.5 text-sm font-semibold rounded-xl border cursor-pointer ${
+                                psatPracticeSubject === id ? "border-[#7FB509] bg-[#f0fce8] text-[#5a8508]" : "border-gray-200 text-gray-700"
+                              }`}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2">Questions: {psatPracticeCount}</p>
+                        <input type="range" min={10} max={50} step={5} value={psatPracticeCount}
+                          onChange={(e) => setPsatPracticeCount(Number(e.target.value))}
+                          className="w-full accent-[#7FB509] cursor-pointer" />
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2">Difficulty</p>
+                        <div className="grid grid-cols-2 gap-2">
+                          {([
+                            ["all", "All"],
+                            ["easy", "Easy"],
+                            ["intermediate", "Intermediate"],
+                            ["hard", "Hard"],
+                          ] as const).map(([id, label]) => (
+                            <button key={id} type="button" onClick={() => setPsatPracticeDifficulty(id)}
+                              className={`py-2.5 text-sm font-semibold rounded-xl border cursor-pointer ${
+                                psatPracticeDifficulty === id ? "border-[#7FB509] bg-[#f0fce8] text-[#5a8508]" : "border-gray-200 text-gray-700"
+                              }`}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                      <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                        <input type="checkbox" checked={psatPracticeTimed} onChange={(e) => setPsatPracticeTimed(e.target.checked)}
+                          className="accent-[#7FB509] w-4 h-4" />
+                        Timed practice (~90s per question)
+                      </label>
+                    </div>
+                  )}
+                  {psatMode === "mock" && (
+                    <div className="mb-5">
+                      <p className="text-sm text-gray-500 mb-3">
+                        Choose a full official mock or a single timed subject:
+                      </p>
+                      <div className="space-y-2">
+                        <button
+                          type="button"
+                          onClick={() => setPsatMockScope("full")}
+                          className={`w-full text-left rounded-xl px-4 py-3 border-2 cursor-pointer ${
+                            psatMockScope === "full" ? "border-[#7FB509] bg-[#f0fce8]" : "border-gray-100 bg-gray-50"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="text-sm font-semibold text-gray-800">Full Mock PSAT</span>
+                            <span className="text-xs text-gray-400 whitespace-nowrap">98 Q · 2h 14m</span>
+                          </div>
+                          <p className="text-xs text-gray-500 mt-1">
+                            R&amp;W Module 1 → R&amp;W Module 2 → Math Module 1 → Math Module 2
+                          </p>
+                        </button>
+                        {([
+                          ["math", "Math only", "44 Q · 70 min"],
+                          ["rw", "Reading & Writing only", "54 Q · 64 min"],
+                        ] as const).map(([id, label, meta]) => (
+                          <button key={id} type="button" onClick={() => setPsatMockScope(id)}
+                            className={`w-full flex items-center justify-between rounded-xl px-4 py-3 border-2 cursor-pointer ${
+                              psatMockScope === id ? "border-[#7FB509] bg-[#f0fce8]" : "border-gray-100 bg-gray-50"
+                            }`}>
+                            <span className="text-sm font-semibold text-gray-800">{label}</span>
+                            <span className="text-xs text-gray-400">{meta}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <div className="flex gap-3">
+                    <button onClick={() => setPsatConfigStep("mode")}
+                      className="flex-1 py-3 text-sm font-bold border border-gray-200 text-gray-600 rounded-xl hover:bg-gray-50 cursor-pointer transition-colors">
+                      Back
+                    </button>
+                    <button
+                      onClick={() => {
+                        const q = buildPsatLaunchQuery();
+                        setPsatLaunchQuery(q);
+                        setShowPSatIntro(false);
+                        setPsatConfigStep("mode");
+                        setStep(3);
+                        setSelectedTest("psat");
+                      }}
+                      className="flex-1 py-3 text-sm font-bold bg-[#7FB509] hover:bg-[#6a9a07] text-white rounded-xl cursor-pointer transition-colors">
+                      I&apos;m Ready →
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -408,7 +916,44 @@ function QuizCard({ id, imageSrc, title, level, category,  time, questions }: Qu
               <div className="flex items-center gap-2">
                 {step > 1 && (
                   <button
-                    onClick={() => step === 2 ? (isStateTest ? setStep(1) : resetSelection()) : setStep(2)}
+                    onClick={() => {
+                      if (step === 2) {
+                        if (isStateTest) setStep(1);
+                        else resetSelection();
+                        return;
+                      }
+                      // step 3 (passcode) — return to the correct prior screen
+                      setPasscodeInput("");
+                      setPasscodeError("");
+                      if (selectedGrade === "GED") {
+                        setSelectedTest(null);
+                        setShowGedIntro(true);
+                        setGedConfigStep(gedMode === "diagnostic" ? "mode" : "config");
+                        return;
+                      }
+                      if (selectedGrade === "PSAT") {
+                        setSelectedTest(null);
+                        setShowPSatIntro(true);
+                        setPsatConfigStep("config");
+                        return;
+                      }
+                      if (selectedGrade === "SSAT") {
+                        setSelectedTest(null);
+                        setShowSsatIntro(true);
+                        setSsatConfigStep("config");
+                        return;
+                      }
+                      if (selectedGrade === "SHSAT") {
+                        setSelectedTest(null);
+                        setShowShsatIntro(true);
+                        return;
+                      }
+                      if (selectedGrade === "SAT") {
+                        resetSelection();
+                        return;
+                      }
+                      setStep(2);
+                    }}
                     className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 cursor-pointer transition-colors text-gray-500 mr-1"
                   >
                     ←
@@ -416,7 +961,15 @@ function QuizCard({ id, imageSrc, title, level, category,  time, questions }: Qu
                 )}
                 <div>
                   <p className="text-xs font-bold uppercase tracking-widest text-[#7FB509]">
-                                      Step {step} of {isStateTest || isQuizAssessment || isUkQuizAssessment ? 3 : selectedGrade === "GED" ? 1 : 1}
+                    {isStateTest || isQuizAssessment || isUkQuizAssessment
+                      ? `Step ${step} of 3`
+                      : selectedGrade === "GED" ||
+                          selectedGrade === "PSAT" ||
+                          selectedGrade === "SSAT" ||
+                          selectedGrade === "SHSAT" ||
+                          selectedGrade === "SAT"
+                        ? "Final step"
+                        : `Step ${step}`}
                   </p>
                   <h2 className="text-lg font-bold text-gray-900">
                     {step === 1 ? "Select State" : step === 2 ? (isUkQuizAssessment ? "Select Year" : "Select Grade") : "Enter Passcode"}
@@ -547,7 +1100,7 @@ function QuizCard({ id, imageSrc, title, level, category,  time, questions }: Qu
               )}
 
               {/* ── Direct start (non-assessment tests) ── */}
-              {!isStateTest && !isQuizAssessment && !isUkQuizAssessment && selectedGrade !== "GED" && selectedGrade !== "SAT" && selectedGrade !== "PSAT" && selectedGrade !== "SHSAT" &&    (
+              {!isStateTest && !isQuizAssessment && !isUkQuizAssessment && selectedGrade !== "GED" && selectedGrade !== "SAT" && selectedGrade !== "PSAT" && selectedGrade !== "SHSAT" && selectedGrade !== "SSAT" && (
                 <div className="text-center py-4">
                   <p className="text-gray-600 text-sm mb-6">
                     Ready to take the{" "}

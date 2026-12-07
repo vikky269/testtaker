@@ -6,10 +6,12 @@ import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft, FileSearch, AlertTriangle } from 'lucide-react';
 import { supabase } from '@/lib/supabaseClient';
 import SkillResultsSummary from '@/app/components/SkillResultsSummary';
+import UkTimingInsights from '@/app/components/UkTimingInsights';
 import MathHtml from '@/app/components/MathHtml';
 import { buildSkillBreakdown } from '@/app/utils/skillBreakdown';
 import { annotateShsatQuestionsForSkills } from '@/app/utils/shsatSkillAreas';
 import { getLearningCategory } from '@/app/utils/reviewUtils';
+import { formatSecondsShort, type QuestionTimings, type UkSectionAvgs } from '@/app/utils/ukTiming';
 import { PageHeader, cardClass } from '../../ui';
 
 type LeaderboardRow = {
@@ -23,6 +25,9 @@ type LeaderboardRow = {
   science_score: number | null;
   overall_score: number;
   total_time?: number | null;
+  math_duration?: number | null;
+  ela_duration?: number | null;
+  science_duration?: number | null;
   test_type?: string | null;
   created_at?: string | null;
 };
@@ -51,6 +56,14 @@ type TestSubmission = {
   ela_score: number | null;
   science_score: number | null;
   overall_score: number | null;
+  durations?: {
+    mathDuration?: number;
+    elaDuration?: number;
+    scienceDuration?: number;
+    totalDuration?: number;
+    questionTimings?: QuestionTimings;
+    avgSecondsPerQuestion?: UkSectionAvgs;
+  } | null;
 };
 
 const fmtDate = (d?: string | null) =>
@@ -208,6 +221,17 @@ export default function AdminResultDetailsPage() {
   }, [questions, answers]);
 
   const cat = leaderboard ? getLearningCategory(leaderboard.overall_score) : null;
+  const isUkResult =
+    (leaderboard?.test_type || submission?.test_type || '').toLowerCase() === 'uk-quiz-assessment';
+  const ukDurations = submission?.durations;
+  const ukSectionDurations = isUkResult
+    ? {
+        math: ukDurations?.mathDuration ?? leaderboard?.math_duration ?? null,
+        ela: ukDurations?.elaDuration ?? leaderboard?.ela_duration ?? null,
+        science: ukDurations?.scienceDuration ?? leaderboard?.science_duration ?? null,
+        total: ukDurations?.totalDuration ?? leaderboard?.total_time ?? null,
+      }
+    : null;
 
   if (loading) {
     return (
@@ -291,8 +315,25 @@ export default function AdminResultDetailsPage() {
         <p className="mt-3 text-[11px] text-gray-400">
           Taken {fmtDate(submission?.created_at || leaderboard.created_at)}
           {leaderboard.total_time != null ? ` · Time ${fmtTime(leaderboard.total_time)}` : ''}
+          {isUkResult && leaderboard.math_duration != null
+            ? ` · Math ${fmtTime(leaderboard.math_duration)}`
+            : ''}
+          {isUkResult && leaderboard.ela_duration != null
+            ? ` · ELA ${fmtTime(leaderboard.ela_duration)}`
+            : ''}
+          {isUkResult && leaderboard.science_duration != null
+            ? ` · Science ${fmtTime(leaderboard.science_duration)}`
+            : ''}
         </p>
       </div>
+
+      {isUkResult && (
+        <UkTimingInsights
+          sectionDurations={ukSectionDurations}
+          avgSecondsPerQuestion={ukDurations?.avgSecondsPerQuestion}
+          questionTimings={ukDurations?.questionTimings}
+        />
+      )}
 
       {error && (
         <div className="rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-sm px-4 py-3 flex items-start gap-2">
@@ -344,6 +385,10 @@ export default function AdminResultDetailsPage() {
               const given = answers[q.question];
               const answered = given != null && given !== '';
               const ok = answered && given === correct;
+              const spent =
+                isUkResult && ukDurations?.questionTimings
+                  ? ukDurations.questionTimings[q.question]
+                  : undefined;
               return (
                 <div key={`${idx}-${q.question.slice(0, 24)}`} className="px-5 py-4">
                   <div className="flex items-start gap-3">
@@ -372,6 +417,11 @@ export default function AdminResultDetailsPage() {
                         >
                           {!answered ? 'Blank' : ok ? 'Correct' : 'Incorrect'}
                         </span>
+                        {spent != null && spent > 0 && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#eef5e3] text-[#3a5a09]">
+                            {formatSecondsShort(spent)} on question
+                          </span>
+                        )}
                       </div>
                       <MathHtml
                         as="div"

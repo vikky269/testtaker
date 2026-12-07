@@ -20,6 +20,7 @@ import {
   displayProgress,
   fmtDate,
   isLowRisk,
+  subjectLabelsForStats,
   wantsFollowUp,
 } from './shared';
 import { KpiCard, PageHeader, Panel, TrackBar, cardClass } from '../ui';
@@ -34,10 +35,10 @@ function countByValues(rows: ParentFeedback[], getter: (r: ParentFeedback) => st
   return Object.entries(map).sort((a, b) => b[1] - a[1]);
 }
 
-function countArrayField(rows: ParentFeedback[], key: 'subjects') {
+function countSubjects(rows: ParentFeedback[]) {
   const map: Record<string, number> = {};
   rows.forEach((r) => {
-    (r[key] ?? []).forEach((v) => {
+    subjectLabelsForStats(r).forEach((v) => {
       map[v] = (map[v] || 0) + 1;
     });
   });
@@ -138,6 +139,7 @@ export default function ParentFeedbackPage() {
           r.parent_email,
           (r.student_names ?? []).join(' '),
           (r.subjects ?? []).join(' '),
+          r.subject_other,
           r.tutoring_quality,
           r.learning_progress,
           r.communication_support,
@@ -186,7 +188,7 @@ export default function ParentFeedbackPage() {
     const tutoringBreakdown = countByValues(rows, (r) => r.tutoring_quality);
     const progressBreakdown = countByValues(rows, (r) => displayProgress(r));
     const commBreakdown = countByValues(rows, (r) => r.communication_support);
-    const subjectBreakdown = countArrayField(rows, 'subjects');
+    const subjectBreakdown = countSubjects(rows);
 
     const monthlyMap: Record<string, number> = {};
     rows.forEach((r) => {

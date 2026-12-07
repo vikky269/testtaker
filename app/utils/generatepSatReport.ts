@@ -60,7 +60,34 @@ export function generatePsatReport(params: PsatReportParams): void {
     if (y + needed > pageH - FOOTER_CLEAR) { doc.addPage(); y = 18; }
   };
 
-  const isCorrect = (q: PsatQuestion) => answers?.[q.question] === (q.correctAnswer || q.answer);
+  const resolveGiven = (q: PsatQuestion) => {
+    const raw = (q.id ? answers?.[q.id] : undefined) ?? answers?.[q.question];
+    if (raw == null || raw === "") return undefined;
+    const letter = String(raw).trim();
+    if (/^[A-D]$/i.test(letter) && q.options?.length) {
+      const L = letter.toUpperCase();
+      const opt = q.options.find(
+        (o) => o === L || o.startsWith(`${L}.`) || o.startsWith(`${L} `)
+      );
+      if (opt) return opt.startsWith(`${L}.`) || opt.startsWith(`${L} `) ? opt : `${L}. ${opt}`;
+      return L;
+    }
+    return String(raw);
+  };
+
+  const isCorrect = (q: PsatQuestion) => {
+    const given = resolveGiven(q);
+    const want = q.correctAnswer || q.answer;
+    if (!given || !want) return false;
+    const givenLetter = given.trim().match(/^([A-D])\b/i)?.[1]?.toUpperCase();
+    const wantLetter = String(want).trim().match(/^([A-D])\b/i)?.[1]?.toUpperCase();
+    if (givenLetter && wantLetter) return givenLetter === wantLetter;
+    return (
+      given === want ||
+      given.startsWith(`${want}.`) ||
+      String(want).startsWith(`${given}.`)
+    );
+  };
 
   const rwQuestions = [...questions.slice(0, 27), ...questions.slice(27, 54)];
   const mathQuestions = [...questions.slice(54, 76), ...questions.slice(76, 98)];

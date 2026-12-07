@@ -114,6 +114,43 @@ export function displayProgress(r: ParentFeedback) {
   return r.learning_progress || r.progress || null;
 }
 
+/** Subjects checklist + free-text “Other” details for display/export. */
+export function formatSubjects(r: ParentFeedback): string {
+  const parts = [...(r.subjects ?? [])];
+  const other = (r.subject_other || '').trim();
+  if (other) {
+    const idx = parts.findIndex((s) => s === 'Other');
+    if (idx >= 0) parts[idx] = `Other (${other})`;
+    else parts.push(other);
+  }
+  return parts.filter(Boolean).join(', ');
+}
+
+/** Individual subject labels for analytics (expands comma-separated Other text). */
+export function subjectLabelsForStats(r: ParentFeedback): string[] {
+  const labels: string[] = [];
+  for (const s of r.subjects ?? []) {
+    if (s === 'Other') {
+      const extras = (r.subject_other || '')
+        .split(',')
+        .map((x) => x.trim())
+        .filter(Boolean);
+      if (extras.length) labels.push(...extras.map((x) => `Other: ${x}`));
+      else labels.push('Other');
+    } else if (s) {
+      labels.push(s);
+    }
+  }
+  if (!(r.subjects ?? []).includes('Other') && (r.subject_other || '').trim()) {
+    (r.subject_other || '')
+      .split(',')
+      .map((x) => x.trim())
+      .filter(Boolean)
+      .forEach((x) => labels.push(`Other: ${x}`));
+  }
+  return labels;
+}
+
 export function displayWorksWell(r: ParentFeedback) {
   return r.works_well || r.strength || null;
 }
@@ -160,7 +197,7 @@ export function buildSummaryText(r: ParentFeedback) {
     `Parent: ${r.parent_name || '—'}`,
     `Email: ${r.parent_email || '—'}`,
     `Students: ${(r.student_names ?? []).filter(Boolean).join(', ') || '—'}`,
-    `Subjects: ${(r.subjects ?? []).join(', ') || '—'}`,
+    `Subjects: ${formatSubjects(r) || '—'}`,
     `Tutoring quality: ${r.tutoring_quality || '—'}`,
     `Learning progress: ${displayProgress(r) || '—'}`,
     `Communication: ${r.communication_support || '—'}`,
@@ -211,7 +248,7 @@ export function feedbackToCsvRows(source: ParentFeedback[]) {
         r.parent_name,
         r.parent_email,
         (r.student_names ?? []).filter(Boolean).join('; '),
-        (r.subjects ?? []).join('; '),
+        formatSubjects(r),
         r.tutoring_quality,
         displayProgress(r),
         r.communication_support,

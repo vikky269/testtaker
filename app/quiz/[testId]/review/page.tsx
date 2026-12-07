@@ -11,6 +11,8 @@ import { loadGeneratedAssessment, questionsForSection } from "@/app/utils/gradeA
 import { formatDuration, getFormattedTimeData } from "@/app/utils/reviewUtils";
 import { generateReport, generateReportBase64 } from "@/app/utils/generateReport"; // ← added generateReportBase64
 import SectionBlock from "@/app/components/SectionBlock/SectionBlock";
+import UkTimingInsights from "@/app/components/UkTimingInsights";
+import type { UkSectionAvgs, QuestionTimings } from "@/app/utils/ukTiming";
 import { toast } from "react-hot-toast"; // ← for success feedback
 
 // SAT readiness band (raw correct out of 20)
@@ -59,6 +61,8 @@ export default function ReviewPage() {
     scienceDuration?: number;
     totalDuration?: number;
     actualTestTime?: number;
+    avgSecondsPerQuestion?: UkSectionAvgs;
+    questionTimings?: QuestionTimings;
   }>({});
 
   // ── Derived ─────────────────────────────────────────────
@@ -504,6 +508,21 @@ export default function ReviewPage() {
             </div>
           ))}
         </div>
+
+        {isUkAssessment && (
+          <div className="mb-8">
+            <UkTimingInsights
+              sectionDurations={{
+                math: timeData.mathDuration,
+                ela: timeData.elaDuration,
+                science: timeData.scienceDuration,
+                total: timeData.totalDuration ?? timeData.actualTestTime,
+              }}
+              avgSecondsPerQuestion={timeData.avgSecondsPerQuestion}
+              questionTimings={timeData.questionTimings}
+            />
+          </div>
+        )}
 
         {/* ── SECTIONED QUESTIONS ── */}
         {sectionBlocks.map(({ label, emoji, color, qs }) => (

@@ -98,9 +98,26 @@ export async function startLiveSession(input: StartLiveSessionInput) {
     .maybeSingle();
 
   if (existing) {
+    // Refresh last_seen so it doesn't get swept as stale while reopening
+    await supabase
+      .from('live_evaluation_sessions')
+      .update({
+        last_seen_at: now.toISOString(),
+        assessment_label: input.assessmentLabel,
+        section: input.section ?? null,
+        total_questions: input.totalQuestions,
+      })
+      .eq('id', existing.id);
     localStorage.setItem(LIVE_SESSION_STORAGE_KEY, existing.id);
-    return existing as LiveEvaluationSession;
+    return { ...existing, last_seen_at: now.toISOString() } as LiveEvaluationSession;
   }
+
+  // New session → close any other open sessions for this student (mode switches, etc.)
+  await abandonOtherStudentSessions({
+    keepClientKey: input.clientKey,
+    studentId: input.studentId,
+    studentEmail: input.studentEmail,
+  });
 
   const payload = {
     student_id: input.studentId ?? null,
@@ -142,6 +159,7 @@ export async function heartbeatLiveSession(
     currentQuestionIndex?: number;
     answersCount?: number;
     section?: string | null;
+    assessmentLabel?: string | null;
     timerRemainingSeconds?: number;
     totalQuestions?: number;
     timerTotalSeconds?: number;
@@ -155,6 +173,7 @@ export async function heartbeatLiveSession(
     updates.current_question_index = patch.currentQuestionIndex;
   if (patch.answersCount != null) updates.answers_count = patch.answersCount;
   if (patch.section !== undefined) updates.section = patch.section;
+  if (patch.assessmentLabel != null) updates.assessment_label = patch.assessmentLabel;
   if (patch.totalQuestions != null) updates.total_questions = patch.totalQuestions;
   if (patch.timerTotalSeconds != null) updates.timer_total_seconds = patch.timerTotalSeconds;
   if (patch.timerRemainingSeconds != null) {
@@ -301,7 +320,80 @@ export async function completeLiveSession(id: string, remainingSeconds?: number)
   return data as LiveEvaluationSession | null;
 }
 
+export async function abandonLiveSession(id: string) {
+  const { data, error } = await supabase
+    .from('live_evaluation_sessions')
+    .update({
+      status: 'abandoned',
+      completed_at: new Date().toISOString(),
+      timer_ends_at: null,
+      last_seen_at: new Date().toISOString(),
+    })
+    .eq('id', id)
+    .in('status', ACTIVE_LIVE_STATUSES)
+    .select('*')
+    .maybeSingle();
+
+  if (error) throw error;
+  return data as LiveEvaluationSession | null;
+}
+
+/** Heartbeat is ~4s; treat sessions with no heartbeat as gone. */
+export const LIVE_STALE_MS = 90_000;
+
+/** Mark abandoned any active/paused session whose last_seen is older than maxAgeMs. */
+export async function abandonStaleLiveSessions(maxAgeMs = LIVE_STALE_MS) {
+  const cutoff = new Date(Date.now() - maxAgeMs).toISOString();
+  const { data, error } = await supabase
+    .from('live_evaluation_sessions')
+    .update({
+      status: 'abandoned',
+      completed_at: new Date().toISOString(),
+      timer_ends_at: null,
+    })
+    .in('status', ACTIVE_LIVE_STATUSES)
+    .lt('last_seen_at', cutoff)
+    .select('id');
+
+  if (error) {
+    console.error('abandonStaleLiveSessions', error);
+    return 0;
+  }
+  return data?.length ?? 0;
+}
+
+/** Close other open sessions for this student when starting a new assessment. */
+export async function abandonOtherStudentSessions(opts: {
+  keepClientKey: string;
+  studentId?: string | null;
+  studentEmail?: string | null;
+}) {
+  const filters: string[] = [];
+  if (opts.studentId) filters.push(`student_id.eq.${opts.studentId}`);
+  if (opts.studentEmail) filters.push(`student_email.eq.${opts.studentEmail}`);
+  if (!filters.length) return;
+
+  let q = supabase
+    .from('live_evaluation_sessions')
+    .update({
+      status: 'abandoned',
+      completed_at: new Date().toISOString(),
+      timer_ends_at: null,
+    })
+    .in('status', ACTIVE_LIVE_STATUSES)
+    .neq('client_key', opts.keepClientKey);
+
+  // Match by student id OR email
+  q = q.or(filters.join(','));
+
+  const { error } = await q;
+  if (error) console.error('abandonOtherStudentSessions', error);
+}
+
 export async function fetchActiveLiveSessions() {
+  // Sweep ghosts left behind when tabs close without completing
+  await abandonStaleLiveSessions();
+
   const { data, error } = await supabase
     .from('live_evaluation_sessions')
     .select('*')

@@ -12,7 +12,12 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase, withTimeout } from "@/lib/supabaseClient";
 import { toast } from "react-hot-toast";
-import { GED_SECTIONS, GED_SECTION_LABELS, type GEDSectionKey } from "@/app/data/geddata";
+import {
+  GED_SECTIONS,
+  GED_SECTION_LABELS,
+  questionsForGedSection,
+  type GEDSectionKey,
+} from "@/app/data/geddata";
 import { generateGedReport } from "@/app/utils/generateGedReport";
 import SectionBlock from "@/app/components/SectionBlock/SectionBlock";
 
@@ -43,12 +48,8 @@ const fmtSec = (s?: number) => {
   return `${m}m ${sec}s`;
 };
 
-// SectionBlock's color prop is a restricted set in the shared component —
-// reusing the three already used elsewhere in the app for the first three
-// sections; Social Studies uses a 4th value that may need adding to
-// SectionBlock's accepted colors if TypeScript flags it.
-const SECTION_COLOR: Record<GEDSectionKey, "indigo" | "emerald" | "amber" | "violet"> = {
-  math: "indigo", rla: "emerald", science: "amber", social: "violet",
+const SECTION_COLOR: Record<GEDSectionKey, "green"> = {
+  math: "green", rla: "green", science: "green", social: "green",
 };
 const SECTION_EMOJI: Record<GEDSectionKey, string> = {
   math: "🔢", rla: "📖", science: "🔬", social: "🌍",
@@ -118,8 +119,13 @@ export default function GedReviewPage() {
 
   // ── Compute per-section results from the stored submission ──────────────
   const sectionResults = GED_SECTIONS.map((sec) => {
-    const qs = (sub.questions ?? []).slice(sec.start, sec.end);
-    const correct = qs.filter((q) => sub.answers?.[q.question] === (q.correctAnswer || q.answer)).length;
+    const qs = questionsForGedSection(sub.questions ?? [], sec.key);
+    const correct = qs.filter((q: any) => {
+      const given = sub.answers?.[q.question] ?? (q.id ? sub.answers?.[q.id] : undefined);
+      const want = q.correctAnswer || q.answer;
+      if (!given || !want) return false;
+      return given === want || String(given).startsWith(`${want}.`);
+    }).length;
     return { key: sec.key, label: GED_SECTION_LABELS[sec.key], qs, correct, total: qs.length };
   });
 
@@ -137,10 +143,10 @@ export default function GedReviewPage() {
     { label: "Score", val: `${overall}%`, cls: "text-gray-800" },
     { label: "Correct", val: `${totalCorrect} / ${totalQuestions}`, cls: "text-gray-800" },
     { label: "Total Time", val: fmtSec(sub.durations?.totalDuration), cls: "text-gray-800" },
-    { label: "Math", val: fmtSec(sub.durations?.mathDuration), cls: "text-indigo-600" },
-    { label: "RLA", val: fmtSec(sub.durations?.elaDuration), cls: "text-emerald-600" },
-    { label: "Science", val: fmtSec(sub.durations?.scienceDuration), cls: "text-amber-600" },
-    { label: "Social Studies", val: fmtSec(sub.durations?.socialDuration), cls: "text-violet-600" },
+    { label: "Math", val: fmtSec(sub.durations?.mathDuration), cls: "text-[#5a8508]" },
+    { label: "RLA", val: fmtSec(sub.durations?.elaDuration), cls: "text-[#5a8508]" },
+    { label: "Science", val: fmtSec(sub.durations?.scienceDuration), cls: "text-[#5a8508]" },
+    { label: "Social Studies", val: fmtSec(sub.durations?.socialDuration), cls: "text-[#5a8508]" },
   ];
 
   return (
@@ -148,11 +154,19 @@ export default function GedReviewPage() {
 
       {/* ── HEADER ── */}
       <div className="bg-white border-b border-gray-100 shadow-sm px-4 py-6 text-center">
-        <span className="inline-block bg-indigo-600 text-white text-lg font-bold uppercase tracking-widest px-4 py-1 rounded-full mb-3">
+        <span className="inline-block bg-[#7FB509] text-white text-lg font-bold uppercase tracking-widest px-4 py-1 rounded-full mb-3">
           Test Review
         </span>
         <h1 className="text-2xl font-extrabold text-gray-900">
-          GED Readiness Diagnostic
+          {(() => {
+            const mode = (sub.durations as { assessment_mode?: string; mode?: string; mock_scope?: string } | null)?.assessment_mode
+              || (sub.durations as { mode?: string } | null)?.mode
+              || "diagnostic";
+            const scope = (sub.durations as { mock_scope?: string } | null)?.mock_scope;
+            if (mode === "practice") return "GED Practice Review";
+            if (mode === "mock") return scope === "full" ? "GED Full Mock Review" : "GED Mock Review";
+            return "GED Readiness Diagnostic";
+          })()}
         </h1>
         <p className="text-sm text-gray-400 italic mt-1">Full Review</p>
       </div>
@@ -162,23 +176,51 @@ export default function GedReviewPage() {
         {/* ── SCORE CARDS — 4 sections ── */}
         <div className="grid grid-cols-2 gap-4 mb-8">
           {sectionResults.map((r) => {
-            const score = scoreOf(r.key) != null ? Math.round(scoreOf(r.key)!) : (r.total ? Math.round((r.correct / r.total) * 100) : 0);
-            const colorMap = {
-              math:    { bg: "bg-indigo-50",  text: "text-indigo-600",  bar: "bg-indigo-500" },
-              rla:     { bg: "bg-emerald-50", text: "text-emerald-600", bar: "bg-emerald-500" },
-              science: { bg: "bg-amber-50",   text: "text-amber-600",  bar: "bg-amber-500" },
-              social:  { bg: "bg-violet-50",  text: "text-violet-600", bar: "bg-violet-500" },
-            }[r.key];
+            const taken = r.total > 0;
+            const score = taken
+              ? (scoreOf(r.key) != null
+                  ? Math.round(scoreOf(r.key)!)
+                  : Math.round((r.correct / r.total) * 100))
+              : null;
             return (
-              <div key={r.key} className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 text-center hover:-translate-y-1 transition-transform duration-200 cursor-pointer">
-                <div className={`w-10 h-10 rounded-xl ${colorMap.bg} flex items-center justify-center text-xl mx-auto mb-3`}>
+              <div
+                key={r.key}
+                className={`bg-white rounded-2xl border shadow-sm p-5 text-center transition-transform duration-200 ${
+                  taken
+                    ? "border-gray-100 hover:-translate-y-1 cursor-pointer"
+                    : "border-dashed border-gray-200 bg-gray-50/80"
+                }`}
+              >
+                <div
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center text-xl mx-auto mb-3 ${
+                    taken ? "bg-[#f0fce8]" : "bg-gray-100"
+                  }`}
+                >
                   {SECTION_EMOJI[r.key]}
                 </div>
-                <p className={`text-xs font-extrabold uppercase tracking-widest ${colorMap.text} mb-1`}>{r.label}</p>
-                <p className={`text-3xl font-extrabold ${colorMap.text} leading-none`}>{score}%</p>
-                <div className="mt-3 h-1.5 rounded-full bg-gray-100 overflow-hidden">
-                  <div className={`h-full rounded-full ${colorMap.bar} transition-all duration-700`} style={{ width: `${score}%` }} />
-                </div>
+                <p
+                  className={`text-xs font-extrabold uppercase tracking-widest mb-1 ${
+                    taken ? "text-[#5a8508]" : "text-gray-400"
+                  }`}
+                >
+                  {r.label}
+                </p>
+                {taken ? (
+                  <>
+                    <p className="text-3xl font-extrabold text-[#5a8508] leading-none">{score}%</p>
+                    <div className="mt-3 h-1.5 rounded-full bg-gray-100 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-[#7FB509] transition-all duration-700"
+                        style={{ width: `${score}%` }}
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-base font-bold text-gray-400 leading-snug mt-1">Not selected</p>
+                    <p className="text-[11px] text-gray-400 mt-1">This section wasn&apos;t part of this attempt</p>
+                  </>
+                )}
               </div>
             );
           })}
@@ -189,7 +231,7 @@ export default function GedReviewPage() {
           <p className="text-xs font-extrabold uppercase tracking-widest text-gray-400 mb-2">Overall Score</p>
           <p className="text-5xl font-extrabold text-gray-900">{overall}%</p>
           <div className="mt-3 h-2 rounded-full bg-gray-100 overflow-hidden max-w-xs mx-auto">
-            <div className="h-full rounded-full bg-[#1a2e05]" style={{ width: `${overall}%` }} />
+            <div className="h-full rounded-full bg-[#7FB509]" style={{ width: `${overall}%` }} />
           </div>
         </div>
 
@@ -204,23 +246,25 @@ export default function GedReviewPage() {
         </div>
 
         {/* ── SECTIONED QUESTIONS ── */}
-        {sectionResults.map((r) => (
-          <SectionBlock
-            key={r.key}
-            label={r.label}
-            emoji={SECTION_EMOJI[r.key]}
-            color={SECTION_COLOR[r.key] as any}
-            questions={r.qs}
-            allQuestions={sub.questions ?? []}
-            answers={sub.answers ?? {}}
-          />
-        ))}
+        {sectionResults.map((r) =>
+          r.total > 0 ? (
+            <SectionBlock
+              key={r.key}
+              label={r.label}
+              emoji={SECTION_EMOJI[r.key]}
+              color={SECTION_COLOR[r.key]}
+              questions={r.qs}
+              allQuestions={sub.questions ?? []}
+              answers={sub.answers ?? {}}
+            />
+          ) : null
+        )}
 
         {/* ── FOOTER BUTTONS ── */}
         <div className="flex justify-center gap-4 flex-wrap mt-4">
           <button
             onClick={handleDownloadReport}
-            className="px-6 py-3 bg-white border border-gray-200 hover:border-indigo-300 text-gray-700
+            className="px-6 py-3 bg-white border border-gray-200 hover:border-[#7FB509] text-gray-700
                        font-bold rounded-full shadow-sm hover:shadow-md transition-all duration-200
                        cursor-pointer flex items-center gap-2">
             📄 Download Report

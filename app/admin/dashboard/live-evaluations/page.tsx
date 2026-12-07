@@ -18,6 +18,7 @@ import toast from 'react-hot-toast';
 import { supabase } from '@/lib/supabaseClient';
 import {
   LiveEvaluationSession,
+  abandonStaleLiveSessions,
   computeRemainingSeconds,
   fetchActiveLiveSessions,
   formatClock,
@@ -52,6 +53,17 @@ const STATUS_META: Record<
 function progressPct(s: LiveEvaluationSession) {
   if (!s.total_questions) return 0;
   return Math.min(100, Math.round((s.questions_attempted / s.total_questions) * 100));
+}
+
+function gedModeFromSession(s: LiveEvaluationSession): 'diagnostic' | 'practice' | 'mock' | null {
+  if (s.assessment_type !== 'ged') return null;
+  const tid = (s.test_id || '').toLowerCase();
+  if (tid.includes('practice')) return 'practice';
+  if (tid.includes('mock')) return 'mock';
+  const label = (s.assessment_label || '').toLowerCase();
+  if (label.includes('practice')) return 'practice';
+  if (label.includes('mock')) return 'mock';
+  return 'diagnostic';
 }
 
 function SessionCard({
@@ -102,6 +114,23 @@ function SessionCard({
           {session.assessment_label || session.assessment_type}
         </p>
         <div className="mt-1 flex flex-wrap gap-2 text-[11px] text-gray-500">
+          {(() => {
+            const gedMode = gedModeFromSession(session);
+            if (!gedMode) return null;
+            return (
+              <span
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 font-bold uppercase tracking-wide text-[10px] ${
+                  gedMode === 'practice'
+                    ? 'bg-sky-50 text-sky-700'
+                    : gedMode === 'mock'
+                      ? 'bg-violet-50 text-violet-700'
+                      : 'bg-[#f0fce8] text-[#5a8508]'
+                }`}
+              >
+                {gedMode}
+              </span>
+            );
+          })()}
           {session.grade && (
             <span className="inline-flex items-center gap-1 rounded-lg bg-[#f0f4ec] px-2 py-0.5 font-medium">
               <BookOpen className="w-3 h-3" /> {session.grade}
@@ -308,14 +337,29 @@ export default function LiveEvaluationsPage() {
         title="Live Evaluations"
         subtitle="Monitor active assessments, grant pause requests, and resume timers in real time."
         action={
-          <button
-            type="button"
-            onClick={() => load()}
-            className="inline-flex items-center gap-2 rounded-xl border border-[#e4ebe0] bg-white px-3 py-2 text-xs font-semibold text-[#1a2e05] hover:bg-[#f7faf5] cursor-pointer shadow-sm"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            Refresh
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={async () => {
+                const n = await abandonStaleLiveSessions(30_000);
+                toast.success(
+                  n > 0 ? `Cleared ${n} inactive session${n === 1 ? '' : 's'}` : 'No inactive sessions'
+                );
+                await load(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-xl border border-[#e4ebe0] bg-white px-3 py-2 text-xs font-semibold text-[#1a2e05] hover:bg-[#f7faf5] cursor-pointer shadow-sm"
+            >
+              Clear inactive
+            </button>
+            <button
+              type="button"
+              onClick={() => load()}
+              className="inline-flex items-center gap-2 rounded-xl border border-[#e4ebe0] bg-white px-3 py-2 text-xs font-semibold text-[#1a2e05] hover:bg-[#f7faf5] cursor-pointer shadow-sm"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Refresh
+            </button>
+          </div>
         }
       />
 
@@ -335,8 +379,8 @@ export default function LiveEvaluationsPage() {
                 </span>
               </p>
               <p className="text-xs text-gray-500 mt-1 max-w-xl">
-                Sessions update every few seconds. When a student requests a pause, grant it to freeze
-                their timer until you resume.
+                Sessions update every few seconds. Ghost sessions (no heartbeat for ~90s) are cleared
+                automatically. Use Clear inactive if a closed tab still shows.
               </p>
             </div>
           </div>

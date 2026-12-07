@@ -10,7 +10,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase, withTimeout } from "@/lib/supabaseClient";
 import { toast } from "react-hot-toast";
-import { PSAT_SECTIONS, RW_TOTAL, MATH_TOTAL, type PSATModuleKey } from '@/app/data/pSatconfig';
+import { PSAT_SECTIONS, RW_TOTAL, MATH_TOTAL, MODULE_TITLE, type PSATModuleKey } from '@/app/data/pSatconfig';
+import { SECTION_LABELS } from '@/lib/psat/types';
 import { generatePsatReport } from "@/app/utils/generatepSatReport";
 import SectionBlock from "@/app/components/SectionBlock/SectionBlock";
 
@@ -19,7 +20,7 @@ interface PsatSubmission {
   created_at: string;
   full_name: string | null;
   email: string | null;
-  questions: { question: string; options: string[]; correctAnswer?: string; answer?: string; domain?: string }[];
+  questions: { question: string; options: string[]; correctAnswer?: string; answer?: string; domain?: string; section?: string; id?: string }[];
   answers: Record<string, string>;
   math_score: number | null;
   ela_score: number | null; // Reading & Writing
@@ -36,10 +37,47 @@ const fmtSec = (s?: number) => {
   return `${m}m ${sec}s`;
 };
 
-const SECTION_COLOR: Record<PSATModuleKey, "indigo" | "emerald" | "amber"> = {
-  rw1: "emerald", rw2: "emerald", math1: "indigo", math2: "indigo",
+const SECTION_COLOR: Record<string, "indigo" | "emerald" | "amber"> = {
+  rw1: "emerald", rw2: "emerald", rw: "emerald",
+  math1: "indigo", math2: "indigo", math: "indigo",
 };
-const SECTION_EMOJI: Record<PSATModuleKey, string> = { rw1: "📖", rw2: "📖", math1: "🔢", math2: "🔢" };
+const SECTION_EMOJI: Record<string, string> = {
+  rw1: "📖", rw2: "📖", rw: "📖",
+  math1: "🔢", math2: "🔢", math: "🔢",
+};
+
+function isAnswerCorrect(
+  q: {
+    question: string;
+    correctAnswer?: string;
+    answer?: string;
+    id?: string;
+    options?: string[];
+  },
+  answers: Record<string, string>
+) {
+  const raw = (q.id ? answers?.[q.id] : undefined) ?? answers?.[q.question];
+  if (raw == null || raw === '') return false;
+  const want = q.correctAnswer || q.answer;
+  if (!want) return false;
+
+  let given = String(raw);
+  if (/^[A-D]$/i.test(given.trim()) && q.options?.length) {
+    const L = given.trim().toUpperCase();
+    const opt = q.options.find((o) => o === L || o.startsWith(`${L}.`) || o.startsWith(`${L} `));
+    if (opt) given = opt.startsWith(`${L}.`) || opt.startsWith(`${L} `) ? opt : `${L}. ${opt}`;
+  }
+
+  const givenLetter = given.trim().match(/^([A-D])\b/i)?.[1]?.toUpperCase();
+  const wantLetter = String(want).trim().match(/^([A-D])\b/i)?.[1]?.toUpperCase();
+  if (givenLetter && wantLetter) return givenLetter === wantLetter;
+
+  return (
+    given === want ||
+    given.startsWith(`${want}.`) ||
+    String(want).startsWith(`${given}.`)
+  );
+}
 
 function getReadinessBand(correctOf98: number): { label: string; desc: string; colorClass: string } {
   const pct = (correctOf98 / 98) * 100;
@@ -110,20 +148,46 @@ export default function PsatReviewPage() {
     </div>
   );
 
-  const sectionResults = PSAT_SECTIONS.map((sec) => {
-    const qs = (sub.questions ?? []).slice(sec.start, sec.end);
-    const correct = qs.filter((q) => sub.answers?.[q.question] === (q.correctAnswer || q.answer)).length;
-    return { key: sec.key as PSATModuleKey, label: sec.label, qs, correct, total: qs.length };
-  });
+  const allQs = sub.questions ?? [];
+  const hasSections = allQs.some((q) => q.section);
+  const sectionResults = hasSections
+    ? (["rw1", "rw2", "math1", "math2", "rw", "math"] as const)
+        .map((key) => {
+          const qs = allQs.filter((q) => q.section === key);
+          const correct = qs.filter((q) => isAnswerCorrect(q, sub.answers ?? {})).length;
+          return {
+            key,
+            label:
+              (SECTION_LABELS as Record<string, string>)[key] ||
+              (MODULE_TITLE as Record<string, string>)[key] ||
+              key,
+            qs,
+            correct,
+            total: qs.length,
+          };
+        })
+        .filter((r) => r.total > 0)
+    : PSAT_SECTIONS.map((sec) => {
+        const qs = allQs.slice(sec.start, sec.end);
+        const correct = qs.filter((q) => isAnswerCorrect(q, sub.answers ?? {})).length;
+        return { key: sec.key as PSATModuleKey, label: sec.label, qs, correct, total: qs.length };
+      });
 
   const totalCorrect = sectionResults.reduce((s, r) => s + r.correct, 0);
+  const totalQ = allQs.length || 98;
+  const rwQs = sectionResults.filter((r) => String(r.key).startsWith("rw"));
+  const mathQs = sectionResults.filter((r) => String(r.key).startsWith("math"));
+  const rwCorrect = rwQs.reduce((s, r) => s + r.correct, 0);
+  const mathCorrect = mathQs.reduce((s, r) => s + r.correct, 0);
+  const rwTotal = rwQs.reduce((s, r) => s + r.total, 0) || RW_TOTAL;
+  const mathTotal = mathQs.reduce((s, r) => s + r.total, 0) || MATH_TOTAL;
   const rwScore = sub.ela_score != null ? Math.round(sub.ela_score) : 0;
   const mathScore = sub.math_score != null ? Math.round(sub.math_score) : 0;
-  const band = getReadinessBand(totalCorrect);
+  const band = getReadinessBand(totalQ >= 90 ? totalCorrect : Math.round((totalCorrect / Math.max(1, totalQ)) * 98));
 
   const statsStrip = [
     { label: "Score", val: `${Math.round(sub.overall_score ?? 0)}%`, cls: "text-gray-800" },
-    { label: "Correct", val: `${totalCorrect} / 98`, cls: "text-gray-800" },
+    { label: "Correct", val: `${totalCorrect} / ${totalQ}`, cls: "text-gray-800" },
     { label: "Total Time", val: fmtSec(sub.durations?.totalDuration), cls: "text-gray-800" },
     { label: "R&W Time", val: fmtSec(sub.durations?.elaDuration), cls: "text-emerald-600" },
     { label: "Math Time", val: fmtSec(sub.durations?.mathDuration), cls: "text-indigo-600" },
@@ -146,7 +210,7 @@ export default function PsatReviewPage() {
             <div className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-xl mx-auto mb-3">📖</div>
             <p className="text-xs font-extrabold uppercase tracking-widest text-emerald-400 mb-1">Reading & Writing</p>
             <p className="text-4xl font-extrabold text-emerald-600 leading-none">{rwScore}%</p>
-            <p className="text-xs text-gray-400 mt-1">{sectionResults[0].correct + sectionResults[1].correct} / {RW_TOTAL} correct</p>
+            <p className="text-xs text-gray-400 mt-1">{rwCorrect} / {rwTotal} correct</p>
             <div className="mt-3 h-1.5 rounded-full bg-emerald-100 overflow-hidden">
               <div className="h-full rounded-full bg-emerald-500 transition-all duration-700" style={{ width: `${rwScore}%` }} />
             </div>
@@ -155,7 +219,7 @@ export default function PsatReviewPage() {
             <div className="w-10 h-10 rounded-xl bg-indigo-50 flex items-center justify-center text-xl mx-auto mb-3">🔢</div>
             <p className="text-xs font-extrabold uppercase tracking-widest text-indigo-400 mb-1">Mathematics</p>
             <p className="text-4xl font-extrabold text-indigo-600 leading-none">{mathScore}%</p>
-            <p className="text-xs text-gray-400 mt-1">{sectionResults[2].correct + sectionResults[3].correct} / {MATH_TOTAL} correct</p>
+            <p className="text-xs text-gray-400 mt-1">{mathCorrect} / {mathTotal} correct</p>
             <div className="mt-3 h-1.5 rounded-full bg-indigo-100 overflow-hidden">
               <div className="h-full rounded-full bg-indigo-500 transition-all duration-700" style={{ width: `${mathScore}%` }} />
             </div>
@@ -164,7 +228,7 @@ export default function PsatReviewPage() {
 
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 mb-8 text-center">
           <p className="text-xs font-extrabold uppercase tracking-widest text-gray-400 mb-1">
-            PSAT Readiness · {totalCorrect} / 98 correct
+            PSAT Readiness · {totalCorrect} / {totalQ} correct
           </p>
           <p className={`text-2xl font-extrabold ${band.colorClass}`}>{band.label}</p>
         </div>

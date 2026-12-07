@@ -104,18 +104,38 @@
 // app/utils/scoreUtils.ts
 // Pure score calculation functions — no React dependencies
 
-import { GED_SECTIONS, type GEDSectionKey } from "@/app/data/geddata";
+import { questionsForGedSection, type GEDSectionKey } from "@/app/data/geddata";
 import { questionsForSection } from "@/app/utils/gradeAssessmentGenerator";
 
 type Answers = Record<string, string>;
 
 interface Question {
+  id?: string;
   question: string;
-  options: string[];
+  options: string[] | { id: string; text: string }[];
   correctAnswer?: string;
   answer?: string;
   solution?: string;
   subject?: string;
+  section?: string;
+}
+
+function gedAnswerMatches(q: Question, answers: Answers): boolean {
+  const key = q.id || q.question;
+  const given = answers?.[key] ?? answers?.[q.question];
+  if (!given) return false;
+  const correct = q.correctAnswer || q.answer;
+  if (!correct) return false;
+  if (given === correct) return true;
+  // Letter vs "A. text" vs plain text
+  if (Array.isArray(q.options) && q.options.length && typeof q.options[0] === "object") {
+    const opts = q.options as { id: string; text: string }[];
+    const correctOpt = opts.find((o) => o.id === correct);
+    if (correctOpt && (given === correctOpt.text || given === `${correctOpt.id}. ${correctOpt.text}`)) {
+      return true;
+    }
+  }
+  return given === correct || given.startsWith(`${correct}.`);
 }
 
 /**
@@ -201,29 +221,23 @@ export const calculateSectionScore = (
 // ── NEW: GED-specific scoring — additive, does not touch anything above ────
 
 /**
- * Score for one GED section (math / rla / science / social), using the
- * real boundaries from GED_SECTIONS (24/22/19/15) instead of fixed tens.
+ * Score for one GED section (math / rla / science / social).
+ * Prefers `question.section`; falls back to legacy 24/22/19/15 offsets.
  */
 export const calculateGEDSectionScore = (
   sectionKey: GEDSectionKey,
   quizQuestions: Question[],
   answers: Answers
 ): string => {
-  const section = GED_SECTIONS.find((s) => s.key === sectionKey);
-  if (!section) return "0.00";
-
-  const sectionQuestions = quizQuestions.slice(section.start, section.end);
+  const sectionQuestions = questionsForGedSection(quizQuestions, sectionKey);
   const total = sectionQuestions.length;
   if (total === 0) return "0.00";
 
-  const correct = sectionQuestions.filter(
-    (q) => answers?.[q.question] === (q.correctAnswer || q.answer)
-  ).length;
-
+  const correct = sectionQuestions.filter((q) => gedAnswerMatches(q, answers)).length;
   return ((correct / total) * 100).toFixed(2);
 };
 
-/** Overall GED score across all 80 questions. */
+/** Overall GED score across all form questions. */
 export const calculateGEDOverallScore = (
   quizQuestions: Question[],
   answers: Answers
@@ -231,10 +245,7 @@ export const calculateGEDOverallScore = (
   const total = quizQuestions.length;
   if (total === 0) return "0.00";
 
-  const correct = quizQuestions.filter(
-    (q) => answers?.[q.question] === (q.correctAnswer || q.answer)
-  ).length;
-
+  const correct = quizQuestions.filter((q) => gedAnswerMatches(q, answers)).length;
   return ((correct / total) * 100).toFixed(2);
 };
 

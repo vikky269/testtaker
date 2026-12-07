@@ -39,6 +39,7 @@ const NAV_SECTIONS: {
     title: 'Assessments',
     items: [
       { href: '/admin/dashboard/ged-results', icon: GraduationCap, label: 'GED Assessments' },
+      { href: '/admin/dashboard/ssat-results', icon: ClipboardList, label: 'SSAT Assessments' },
       { href: '/admin/dashboard/psat-results', icon: FileCheck2, label: 'PSAT Assessments' },
       { href: '/admin/dashboard/shsat-results', icon: FileText, label: 'SHSAT Assessments' },
     ],
@@ -63,13 +64,35 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [pauseRequestCount, setPauseRequestCount] = useState(0);
 
   const fetchPendingCount = async () => {
-    const [lb, done] = await Promise.all([
-      supabase.from('leaderboard').select('id'),
+    const [lb, done, gedSubs] = await Promise.all([
+      supabase.from('leaderboard').select('id, email, created_at, test_type'),
       supabase.from('completed_recommendations').select('leaderboard_id'),
+      supabase
+        .from('test_submissions')
+        .select('email, created_at, durations')
+        .eq('test_type', 'ged'),
     ]);
     if (!lb.data) return;
     const doneSet = new Set((done.data ?? []).map((r) => r.leaderboard_id).filter(Boolean));
-    setPendingCount(lb.data.filter((r) => r.id && !doneSet.has(String(r.id))).length);
+    const skipKeys = new Set<string>();
+    for (const sub of gedSubs.data ?? []) {
+      const mode = sub.durations?.assessment_mode || sub.durations?.mode;
+      if (mode !== 'practice' && mode !== 'mock') continue;
+      const email = (sub.email || '').toLowerCase();
+      if (!email || !sub.created_at) continue;
+      skipKeys.add(`${email}|${String(sub.created_at).slice(0, 10)}`);
+    }
+    setPendingCount(
+      lb.data.filter((r) => {
+        if (!r.id || doneSet.has(String(r.id))) return false;
+        if (r.test_type === 'ged') {
+          const email = (r.email || '').toLowerCase();
+          const day = r.created_at ? String(r.created_at).slice(0, 10) : '';
+          if (email && day && skipKeys.has(`${email}|${day}`)) return false;
+        }
+        return true;
+      }).length
+    );
   };
 
   const fetchPauseRequests = async () => {

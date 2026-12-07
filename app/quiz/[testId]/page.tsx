@@ -16,6 +16,7 @@ import QuizBody from "@/app/quizBody/quizBody";
 import ResultsScreen from "@/app/modals/resultScreen";
 import { supabase, withTimeout } from "@/lib/supabaseClient";
 import toast from "react-hot-toast";
+import { buildUkTimingPayload, type QuestionTimings } from "@/app/utils/ukTiming";
 import {
   generateGradeAssessment,
   generateUkGradeAssessment,
@@ -71,6 +72,10 @@ export default function Quiz() {
   const questionRef = useRef<HTMLDivElement | null>(null);
   const hasSavedRef = useRef(false);
   const liveEndRef = useRef<(() => Promise<void>) | null>(null);
+  // UK-only: accumulate seconds spent on each question stem
+  const questionTimingsRef = useRef<QuestionTimings>({});
+  const questionEnteredAtRef = useRef<number | null>(null);
+  const currentQuestionKeyRef = useRef<string | null>(null);
 
   const isSat = ["sat", "ssat"].includes(normalizedGrade);
   const isEarlyPicture = isEarlyPictureGrade(gradeParam);
@@ -100,7 +105,7 @@ export default function Quiz() {
     timeState, getDurations,
     setMathStartTime, setMathEndTime,
     setElaStartTime,  setElaEndTime,
-    setScienceStartTime, setTotalTestEndTime,
+    setScienceStartTime, setScienceEndTime, setTotalTestEndTime,
   } = useQuizTimer({ testid, gradeParam, isGrade9Or10, isSat, quizSection, submitted });
 
   const {
@@ -127,6 +132,9 @@ export default function Quiz() {
         setSatSection(p.satSection || "reading");
         setQuizSection(p.quizSection || "math");
         setIsSatReading(p.isSatReading ?? true); // restore SAT section on refresh
+        if (p.questionTimings && typeof p.questionTimings === "object") {
+          questionTimingsRef.current = p.questionTimings as QuestionTimings;
+        }
       }
     }
   }, [testid, gradeParam, setAnswers]);
@@ -277,8 +285,54 @@ export default function Quiz() {
       testid, gradeParam, answers, currentQuestionIndex,
       submitted, satSection, quizSection,
       isSatReading, // persist so refresh mid-SAT-math restores correctly
+      ...(isUkAssessment ? { questionTimings: questionTimingsRef.current } : {}),
     }));
-  }, [testid, gradeParam, answers, currentQuestionIndex, submitted, satSection, quizSection, isSatReading, isGenerating, quizQuestions.length]);
+  }, [testid, gradeParam, answers, currentQuestionIndex, submitted, satSection, quizSection, isSatReading, isGenerating, quizQuestions.length, isUkAssessment]);
+
+  const flushUkQuestionTime = () => {
+    if (!isUkAssessment) return;
+    const key = currentQuestionKeyRef.current;
+    const entered = questionEnteredAtRef.current;
+    if (!key || entered == null) return;
+    const elapsed = Math.max(0, Math.round((Date.now() - entered) / 1000));
+    if (elapsed > 0) {
+      questionTimingsRef.current[key] = (questionTimingsRef.current[key] || 0) + elapsed;
+    }
+    questionEnteredAtRef.current = Date.now();
+  };
+
+  // UK: start/accumulate dwell time whenever the active question changes
+  useEffect(() => {
+    if (!isUkAssessment || submitted || !activeQuestions.length) return;
+    const q = activeQuestions[currentQuestionIndex];
+    const nextKey = q?.question ?? null;
+
+    // Close out previous question before switching
+    if (
+      currentQuestionKeyRef.current &&
+      currentQuestionKeyRef.current !== nextKey &&
+      questionEnteredAtRef.current != null
+    ) {
+      const elapsed = Math.max(
+        0,
+        Math.round((Date.now() - questionEnteredAtRef.current) / 1000)
+      );
+      if (elapsed > 0) {
+        questionTimingsRef.current[currentQuestionKeyRef.current] =
+          (questionTimingsRef.current[currentQuestionKeyRef.current] || 0) + elapsed;
+      }
+    }
+
+    currentQuestionKeyRef.current = nextKey;
+    questionEnteredAtRef.current = nextKey ? Date.now() : null;
+  }, [
+    isUkAssessment,
+    submitted,
+    currentQuestionIndex,
+    quizSection,
+    activeQuestions.length,
+    activeQuestions[currentQuestionIndex]?.question,
+  ]);
 
   // ── Answer selection ──────────────────────────────────────────────────────
   const handleSelect = (question: string, option: string) => {
@@ -286,8 +340,18 @@ export default function Quiz() {
     else setAnswers({ ...answers, [question]: option });
   };
 
-  const handleNext = () => { if (currentQuestionIndex < activeQuestions.length - 1) setCurrentQuestionIndex((p) => p + 1); };
-  const handlePrev = () => { if (currentQuestionIndex > 0) setCurrentQuestionIndex((p) => p - 1); };
+  const handleNext = () => {
+    if (currentQuestionIndex < activeQuestions.length - 1) {
+      flushUkQuestionTime();
+      setCurrentQuestionIndex((p) => p + 1);
+    }
+  };
+  const handlePrev = () => {
+    if (currentQuestionIndex > 0) {
+      flushUkQuestionTime();
+      setCurrentQuestionIndex((p) => p - 1);
+    }
+  };
 
   // ── Submit logic ──────────────────────────────────────────────────────────
   const handleSubmit = () => {
@@ -341,6 +405,7 @@ export default function Quiz() {
 
   const handleTakeEla = () => {
     const now = Date.now();
+    flushUkQuestionTime();
     if (!mathEndTime) setMathEndTime(now);
     setShowGradeModal(false); setShowConfirmModal(false);
     setQuizSection("ela"); setCurrentQuestionIndex(0);
@@ -353,6 +418,7 @@ export default function Quiz() {
     localStorage.setItem("elaSkipped", "true"); finalizeSubmit();
   };
   const handleTakeScience = () => {
+    flushUkQuestionTime();
     if (quizSection === "ela" && !elaEndTime) setElaEndTime(Date.now());
     setShowScienceModal(false); setQuizSection("science"); setCurrentQuestionIndex(0);
     setScienceStartTime(Date.now());
@@ -367,8 +433,23 @@ export default function Quiz() {
   const handletimeupSubmit = () => {
     const now = Date.now();
     if (isGrade9Or10) {
-      if (quizSection === "math") { setMathEndTime(now); setShowGradeModal(true); }
-      else { setElaEndTime(now); setTotalTestEndTime(now); finalizeSubmit(); }
+      if (quizSection === "math") {
+        setMathEndTime(now);
+        setShowGradeModal(true);
+      } else if (quizSection === "ela") {
+        setElaEndTime(now);
+        // Early picture grades have no Science section
+        if (isEarlyPicture) {
+          setTotalTestEndTime(now);
+          finalizeSubmit();
+        } else {
+          setShowScienceModal(true);
+        }
+      } else {
+        setScienceEndTime(now);
+        setTotalTestEndTime(now);
+        finalizeSubmit();
+      }
     } else if (isSat) {
       if (satSection === "reading") { setElaEndTime(now); setShowSatModal(true); }
       else { setMathEndTime(now); setTotalTestEndTime(now); finalizeSubmit(); }
@@ -513,12 +594,18 @@ export default function Quiz() {
  // ── Finalize and compute all scores ──────────────────────────────────────
   const finalizeSubmit = () => {
     const now = Date.now();
+    flushUkQuestionTime();
     if (!mathEndTime && mathStartTime)           setMathEndTime(now);
     if (!elaEndTime && elaStartTime)             setElaEndTime(now);
-    if (scienceStartTime && !scienceEndTime)     setScienceStartTime(now);
+    if (scienceStartTime && !scienceEndTime)     setScienceEndTime(now);
     if (!totalTestEndTime && totalTestStartTime) setTotalTestEndTime(now);
     setTimeout(() => {
       const durations = getDurations();
+      if (isUkAssessment) {
+        const ukTiming = buildUkTimingPayload(quizQuestions, questionTimingsRef.current);
+        Object.assign(durations, ukTiming);
+        localStorage.setItem("ukQuestionTimings", JSON.stringify(ukTiming));
+      }
       localStorage.setItem("quizDurations", JSON.stringify(durations));
       localStorage.setItem("testDurations", JSON.stringify(durations));
       saveToLeaderboard(durations)
@@ -549,6 +636,13 @@ export default function Quiz() {
       localStorage.removeItem("quiz-end-time");
       localStorage.removeItem("quiz-end-time-sat-reading");
       localStorage.removeItem("quiz-end-time-sat-math");
+      // Clear per-section grade/UK timer keys so the next attempt starts fresh
+      const gradeKeys = ["math", "ela", "science"].flatMap((sec) => [
+        `quiz-end-time-grade-${normalizedGrade}-${sec}`,
+        `quiz-timer-budget-grade-${normalizedGrade}-${sec}`,
+        `quiz-timer-paused-grade-${normalizedGrade}-${sec}`,
+      ]);
+      gradeKeys.forEach((k) => localStorage.removeItem(k));
     }, 100);
   };
 
@@ -613,8 +707,11 @@ export default function Quiz() {
     ? Object.keys(answers).filter((k) => quizQuestions.find((q) => q.question === k)).length
     : Object.keys(answers).filter((k) => activeQuestions.find((q) => q.question === k)).length;
 
+  // UK: 20 min per section (Math / ELA / Science). US multi-section grades keep prior allotments.
   const timerDuration = isSATQuiz
     ? (isSatReading ? 960 : 720)
+    : isUkAssessment
+    ? 1200
     : isGrade9Or10
     ? (quizSection === "math" ? 960 : quizSection === "ela" ? 720 : 900)
     : 1200;

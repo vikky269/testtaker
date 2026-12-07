@@ -1,180 +1,122 @@
 export interface QuizCardProps {
-    id: string;
-    imageSrc: string;
-    title: string;
-    level: string;
-    category: string;
-    // difficulty: string;
-    time: string;
-    questions: number;
-    onStart: () => void;
-  }
-  
-  export const quizData: QuizCardProps[] = [
-    {
-      id: "state-test",
-      imageSrc: "/image.png",
-      title: "STATE TEST",
-      level: "",
-      category: "Maths",
-      //difficulty: "Easy",
-      time: "20 min",
-      questions: 20,
-      onStart: () => console.log("Started Math Basics")
-    },
-    {
-      id: "ssat",
-      imageSrc: "/imone.png",
-      title: "SSAT",
-      level: "Grade 9",
-      category: "Maths",
-      //difficulty: "Medium",
-      time: "30 min",
-      questions: 15,
-      onStart: () => console.log("Started Reading Comprehension")
-    },
-    {
-      id: "shsat",
-      imageSrc: "/imtwo.png",
-      title: "SHSAT",
-      level: "",
-      category: "ELA & Math",
-      //difficulty: "Medium",
-      time: "75 min",
-      questions: 100,
-      onStart: () => console.log("Started SHSAT")
-    },
-    // {
-    //     id: "algebra-1-regent",
-    //   imageSrc: "/imthree.png",
-    //   title: "ALGEBRA 1 REGENT",
-    //   level: "Grade 9",
-    //   category: "Algebra",
-    //   //difficulty: "Hard",
-    //   time: "35 min",
-    //   questions: 18,
-    //   onStart: () => console.log("Started History Quest")
-    // },
-    // {
-    //     id: "algebra-2-regent",
-    //   imageSrc: "/imfour.png",
-    //   title: "ALGEBRA 2 REGENT",
-    //   level: "Grade 8",
-    //   category: "Algebra",
-    //   //difficulty: "Medium",
-    //   time: "20 min",
-    //   questions: 14,
-    //   onStart: () => console.log("Started Grammar Check")
-    // },
-    // {
-    //     id: "geometry-regent",
-    //   imageSrc: "/imfive.png",
-    //   title: "GEOMETRY REGENT",
-    //   level: "Grade 8",
-    //   category: "Geometry",
-    //   //difficulty: "Hard",
-    //   time: "30 min",
-    //   questions: 16,
-    //   onStart: () => console.log("Started Geometry Fun")
-    // },
-    {
-        id: "psat",
-      imageSrc: "/imsix.png",
-      title: "PSAT",
-      level: "",
-      category: "Reading & Math",
-      //difficulty: "Medium",
-      time: "140 min",
-      questions: 20,
-      onStart: () => console.log("Started Earth Science")
-    },
-    {
-        id: "njgpa",
-      imageSrc: "/imseven.png",
-      title: "NJGPA",
-      level: "Grade 8",
-      category: "Algebra",
-     // difficulty: "Hard",
-      time: "40 min",
-      questions: 20,
-      onStart: () => console.log("Started Algebra Intro")
-    },
-    // {
-    //     id: "ap-calculus",
-    //   imageSrc: "/imeight.png",
-    //   title: "AP CALCULUS",
-    //   level: "Grade 3",
-    //   category: "Calculus",
-    //  // difficulty: "Easy",
-    //   time: "20 min",
-    //   questions: 10,
-    //   onStart: () => console.log("Started Spelling Bee")
-    // },
-    // {
-    //     id: "ap-calculus-ab",
-    //   imageSrc: "/image.png",
-    //   title: "AP CALCULUS AB",
-    //   level: "Grade 10",
-    //   category: "Calculus",
-    //   //difficulty: "Medium",
-    //   time: "25 min",
-    //   questions: 12,
-    //   onStart: () => console.log("Started World Capitals")
-    // },
-    {
-        id: "sat",
-      imageSrc: "/sat1.png",
-      title: "SAT",
-      level: "Grade 11",
-      category: "Maths, ELA (VERBAL AND REASONING)",
-     // difficulty: "Hard",
-      time: "45 min",
-      questions: 20,
-      onStart: () => console.log("Started Physics Fundamentals")
-    },
-    // {
-    //     id: "asvab",
-    //   imageSrc: "/imseven.png",
-    //   title: "ASVAB",
-    //   level: "Grade 6",
-    //   category: "General",
-    //  // difficulty: "Medium",
-    //   time: "30 min",
-    //   questions: 15,
-    //   onStart: () => console.log("Started Civics Awareness")
-    // },
-    {
-      id: "quiz-assessment",
-      imageSrc: "/imseven.png",
-      title: "US QUIZ ASSESSMENT",
-      level: "k-12",
-      category: "Maths, science and ELA",
-     // difficulty: "Medium",
-      time: "30 min",
-      questions: 30,
-      onStart: () => console.log("Started Civics Awareness")
-    },
+  id: string;
+  imageSrc: string;
+  title: string;
+  level: string;
+  category: string;
+  description: string;
+  time: string;
+  questions: number;
+  onStart: () => void;
+}
 
-    {
-      id: "uk-quiz-assessment",
-      imageSrc: "/imfour.png",
-      title: "UK QUIZ ASSESSMENT",
-      level: "Year 1–11",
-      category: "Maths, Science and ELA",
-      time: "30 min",
-      questions: 30,
-      onStart: () => console.log("Started UK Quiz Assessment")
-    },
-
-    {
-  id: "ged",
-  imageSrc: "/imseven.png", // swap for a dedicated GED image if you have one
-  title: "GED READINESS DIAGNOSTIC",
-  level: "Adult / GED",
-  category: "Math, RLA, Science & Social Studies",
-  time: "2.5-3 hrs",
-  questions: 80,
-  onStart: () => console.log("Started GED Diagnostic")
-},
-  ];
-  
+export const quizData: QuizCardProps[] = [
+  {
+    id: "ssat",
+    imageSrc: "/imone.png",
+    title: "SSAT",
+    level: "Elementary · Middle · Upper",
+    category: "Quant · Reading · Verbal",
+    description:
+      "Practice or timed Mock by level. Full Mock mirrors official scored sections (Elementary 88 Q · Middle/Upper 150 Q) plus an unscored writing sample.",
+    time: "up to ~2h 40m",
+    questions: 150,
+    onStart: () => console.log("Started SSAT"),
+  },
+  {
+    id: "psat",
+    imageSrc: "/imsix.png",
+    title: "PSAT",
+    level: "8/9 · 10 · NMSQT",
+    category: "Reading & Math",
+    description:
+      "Practice or timed Mock by level. Full Mock mirrors digital PSAT: 98 MCQs across R&W and Math modules (2h 14m).",
+    time: "up to 2h 14m",
+    questions: 98,
+    onStart: () => console.log("Started PSAT"),
+  },
+  {
+    id: "shsat",
+    imageSrc: "/imtwo.png",
+    title: "SHSAT",
+    level: "",
+    category: "ELA & Math",
+    description:
+      "NYC Specialized High School Admissions Test readiness — ELA then Math, drawn from a larger pool.",
+    time: "75 min",
+    questions: 100,
+    onStart: () => console.log("Started SHSAT"),
+  },
+  {
+    id: "sat",
+    imageSrc: "/sat1.png",
+    title: "SAT",
+    level: "Grade 11",
+    category: "Maths, ELA",
+    description:
+      "SAT readiness diagnostic — Reading & Writing plus Math in two timed sections with a readiness band on finish.",
+    time: "45 min",
+    questions: 20,
+    onStart: () => console.log("Started SAT"),
+  },
+  {
+    id: "ged",
+    imageSrc: "/imseven.png",
+    title: "GED",
+    level: "Adult / GED",
+    category: "Math, RLA, Science & Social Studies",
+    description:
+      "Diagnostic, Practice, or Mock GED (MCQ). Cover Math, RLA, Science, and Social Studies with official-style timing on mocks.",
+    time: "up to ~3 hrs",
+    questions: 80,
+    onStart: () => console.log("Started GED"),
+  },
+  {
+    id: "state-test",
+    imageSrc: "/image.png",
+    title: "STATE TEST",
+    level: "",
+    category: "Maths",
+    description:
+      "State-level practice by state and grade — quick timed sets for classroom and at-home prep.",
+    time: "20 min",
+    questions: 20,
+    onStart: () => console.log("Started Math Basics"),
+  },
+  {
+    id: "njgpa",
+    imageSrc: "/imseven.png",
+    title: "NJGPA",
+    level: "Grade 8",
+    category: "Algebra",
+    description:
+      "New Jersey Graduation Proficiency Assessment style Algebra practice for Grade 8.",
+    time: "40 min",
+    questions: 20,
+    onStart: () => console.log("Started Algebra Intro"),
+  },
+  {
+    id: "quiz-assessment",
+    imageSrc: "/imseven.png",
+    title: "US QUIZ ASSESSMENT",
+    level: "K–12",
+    category: "Maths, Science and ELA",
+    description:
+      "Grade-by-grade US quiz — Maths, then ELA, then Science where available, with a skill summary at the end.",
+    time: "30 min",
+    questions: 30,
+    onStart: () => console.log("Started US Quiz Assessment"),
+  },
+  {
+    id: "uk-quiz-assessment",
+    imageSrc: "/imfour.png",
+    title: "UK QUIZ ASSESSMENT",
+    level: "Year 1–11",
+    category: "Maths, Science and ELA",
+    description:
+      "UK year-group assessment in the same Maths → ELA → Science flow as the US quizzes.",
+    time: "30 min",
+    questions: 30,
+    onStart: () => console.log("Started UK Quiz Assessment"),
+  },
+];

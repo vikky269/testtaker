@@ -1,8 +1,7 @@
 // app/data/psatConfig.ts
-// PSAT module structure — small config file, does NOT import the question pools
-// (those are only needed where actual random drawing happens: psatRandomizer.ts).
-// Review/report/admin pages only need this file + whatever's stored in a
-// submission's own `questions` array — never the multi-MB pool files.
+// PSAT module structure for review/report/admin. Question drawing lives in
+// lib/psat + /api/psat (Supabase bank). Review pages use this config plus
+// each submission's own stored `questions` array.
 
 export type PSATModuleKey = 'rw1' | 'rw2' | 'math1' | 'math2';
 

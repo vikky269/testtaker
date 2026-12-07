@@ -12,7 +12,12 @@
 
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
-import { GED_SECTIONS, GED_SECTION_LABELS, type GEDSectionKey } from "@/app/data/geddata";
+import {
+  GED_SECTIONS,
+  GED_SECTION_LABELS,
+  questionsForGedSection,
+  type GEDSectionKey,
+} from "@/app/data/geddata";
 import { computeSectionDomains, getProficiencyLevel, type DomainResult } from "@/app/data/gedDomains";
 
 interface GedQuestion {
@@ -73,8 +78,13 @@ export function generateGedReport(params: GedReportParams): void {
 
   // ── Per-section computation ────────────────────────────────────────────────
   const sectionResults = GED_SECTIONS.map((sec) => {
-    const qs = questions.slice(sec.start, sec.end);
-    const correct = qs.filter((q) => answers?.[q.question] === (q.correctAnswer || q.answer)).length;
+    const qs = questionsForGedSection(questions, sec.key);
+    const correct = qs.filter((q: any) => {
+      const given = answers?.[q.question] ?? (q.id ? answers?.[q.id] : undefined);
+      const want = q.correctAnswer || q.answer;
+      if (!given || !want) return false;
+      return given === want || String(given).startsWith(`${want}.`);
+    }).length;
     const score = qs.length ? Math.round((correct / qs.length) * 100) : 0;
     const domains = computeSectionDomains(sec.key, qs, answers);
     return { key: sec.key, label: GED_SECTION_LABELS[sec.key], correct, total: qs.length, score, domains };
@@ -173,19 +183,23 @@ export function generateGedReport(params: GedReportParams): void {
 
   sectionResults.forEach((r) => {
     const color = SECTION_COLOR[r.key];
+    const taken = r.total > 0;
     doc.setFontSize(8); doc.setFont("helvetica", "bold"); doc.setTextColor(55, 65, 81);
     doc.text(r.label, M, y + barH - 1, { maxWidth: 44 });
 
     // Track
     doc.setFillColor(240, 240, 244);
     doc.roundedRect(barX, y, barW, barH, 1.5, 1.5, "F");
-    // Fill
-    const fillW = Math.max(4, (r.score / 100) * barW);
-    doc.setFillColor(...color);
-    doc.roundedRect(barX, y, fillW, barH, 1.5, 1.5, "F");
-
-    doc.setFontSize(8.5); doc.setFont("helvetica", "bold"); doc.setTextColor(...color);
-    doc.text(`${r.score}%`, barX + barW + 4, y + barH - 1);
+    if (taken) {
+      const fillW = Math.max(4, (r.score / 100) * barW);
+      doc.setFillColor(...color);
+      doc.roundedRect(barX, y, fillW, barH, 1.5, 1.5, "F");
+      doc.setFontSize(8.5); doc.setFont("helvetica", "bold"); doc.setTextColor(...color);
+      doc.text(`${r.score}%`, barX + barW + 4, y + barH - 1);
+    } else {
+      doc.setFontSize(7.5); doc.setFont("helvetica", "bold"); doc.setTextColor(156, 163, 175);
+      doc.text("Not selected", barX + barW + 4, y + barH - 1);
+    }
 
     y += 10.5;
   });
@@ -196,6 +210,7 @@ export function generateGedReport(params: GedReportParams): void {
   // PER-SECTION DOMAIN TABLES — the real diagnostic value
   // ══════════════════════════════════════════════════════════════════════════
   sectionResults.forEach((r) => {
+    if (r.total <= 0) return; // skip sections not on this attempt
     const color = SECTION_COLOR[r.key];
     const tint = SECTION_TINT[r.key];
 

@@ -199,6 +199,19 @@ interface QuizModalsProps {
   gedUnansweredModal?: { count: number; toLabel: string; isFinal: boolean } | null;
   onGedUnansweredCancel?: () => void;
   onGedUnansweredConfirm?: () => void;
+  gedEarlySubmitModal?: { count: number; examLabel?: string; modeLabel?: string } | null;
+  onGedEarlySubmitCancel?: () => void;
+  onGedEarlySubmitConfirm?: () => void;
+  /** Confirm before final grade (Finish Section on last module with no blanks). */
+  finalSubmitConfirmModal?: {
+    examLabel: string;
+    modeLabel: string;
+    unanswered: number;
+  } | null;
+  onFinalSubmitCancel?: () => void;
+  onFinalSubmitConfirm?: () => void;
+  /** Non-dismissible overlay while grade API runs. */
+  submittingOverlay?: { examLabel: string; modeLabel: string } | null;
 }
 
 export default function QuizModals({
@@ -224,6 +237,13 @@ export default function QuizModals({
   gedUnansweredModal,
   onGedUnansweredCancel,
   onGedUnansweredConfirm,
+  gedEarlySubmitModal,
+  onGedEarlySubmitCancel,
+  onGedEarlySubmitConfirm,
+  finalSubmitConfirmModal,
+  onFinalSubmitCancel,
+  onFinalSubmitConfirm,
+  submittingOverlay,
 }: QuizModalsProps) {
   return (
     <>
@@ -375,6 +395,112 @@ export default function QuizModals({
                 Yes, Submit
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Early submit of the full assessment from any question */}
+      {gedEarlySubmitModal && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl p-6 max-w-md w-full shadow-lg">
+            <h2 className="text-lg font-bold text-gray-900 mb-2">Submit assessment now?</h2>
+            <p className="mb-5 text-sm text-gray-600 leading-relaxed">
+              {gedEarlySubmitModal.count > 0 ? (
+                <>
+                  You still have <strong>{gedEarlySubmitModal.count}</strong> unanswered question
+                  {gedEarlySubmitModal.count > 1 ? "s" : ""}. If you submit now, those will be
+                  marked blank and you won&apos;t be able to change your answers.
+                </>
+              ) : (
+                <>
+                  You&apos;re about to submit your{" "}
+                  <strong>
+                    {gedEarlySubmitModal.modeLabel || "assessment"}
+                    {gedEarlySubmitModal.examLabel ? ` ${gedEarlySubmitModal.examLabel}` : ""}
+                  </strong>
+                  . This can&apos;t be undone.
+                </>
+              )}
+            </p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={onGedEarlySubmitCancel}
+                className="flex-1 px-4 py-2.5 bg-gray-100 text-gray-700 text-sm font-semibold rounded-xl cursor-pointer hover:bg-gray-200"
+              >
+                Keep answering
+              </button>
+              <button
+                type="button"
+                onClick={onGedEarlySubmitConfirm}
+                className="flex-1 px-4 py-2.5 bg-red-600 hover:bg-red-700 text-white text-sm font-bold rounded-xl cursor-pointer"
+              >
+                Yes, submit now
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Final submit confirm (Finish Section on last module) */}
+      {finalSubmitConfirmModal && (
+        <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-[60] p-4">
+          <div className="bg-white rounded-2xl p-6 max-w-md w-full shadow-lg">
+            <h2 className="text-lg font-bold text-gray-900 mb-2">
+              Submit your {finalSubmitConfirmModal.modeLabel}{" "}
+              {finalSubmitConfirmModal.examLabel}?
+            </h2>
+            <p className="mb-5 text-sm text-gray-600 leading-relaxed">
+              {finalSubmitConfirmModal.unanswered > 0 ? (
+                <>
+                  You still have <strong>{finalSubmitConfirmModal.unanswered}</strong> unanswered
+                  question{finalSubmitConfirmModal.unanswered > 1 ? "s" : ""}. Those will be marked
+                  blank. You won&apos;t be able to change answers after submitting.
+                </>
+              ) : (
+                <>
+                  You&apos;ve reached the end. Submit to score your{" "}
+                  <strong>
+                    {finalSubmitConfirmModal.modeLabel} {finalSubmitConfirmModal.examLabel}
+                  </strong>
+                  . This can&apos;t be undone.
+                </>
+              )}
+            </p>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={onFinalSubmitCancel}
+                className="flex-1 px-4 py-2.5 bg-gray-100 text-gray-700 text-sm font-semibold rounded-xl cursor-pointer hover:bg-gray-200"
+              >
+                Keep reviewing
+              </button>
+              <button
+                type="button"
+                onClick={onFinalSubmitConfirm}
+                className="flex-1 px-4 py-2.5 bg-[#7FB509] hover:bg-[#6a9a07] text-white text-sm font-bold rounded-xl cursor-pointer"
+              >
+                Yes, submit
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Submitting overlay — blocks interaction while grading */}
+      {submittingOverlay && (
+        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/55 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-sm px-6 py-10 text-center">
+            <div className="w-10 h-10 border-4 border-[#7FB509] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+            <p className="text-[11px] font-bold uppercase tracking-widest text-[#5a8508] mb-1">
+              {submittingOverlay.examLabel}
+            </p>
+            <h2 className="text-xl font-extrabold text-gray-900 mb-2">
+              Submitting your {submittingOverlay.modeLabel}…
+            </h2>
+            <p className="text-sm text-gray-500 leading-relaxed">
+              Scoring your answers. Please wait — this can take a few seconds.
+            </p>
           </div>
         </div>
       )}

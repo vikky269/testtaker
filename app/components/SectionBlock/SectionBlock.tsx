@@ -6,7 +6,7 @@ import QuestionCard from "@/app/components/QuestionCard/QuestionCard";
 interface SectionBlockProps {
   label: string;
   emoji: string;
-  color: "indigo" | "emerald" | "amber" | "violet";
+  color: "indigo" | "emerald" | "amber" | "violet" | "green";
   questions: any[];
   allQuestions: any[];   // selectedQuiz — needed for globalIndex
   answers: Record<string, string>;
@@ -17,6 +17,7 @@ const BORDER_MAP = {
   emerald: "border-emerald-200",
   amber:   "border-amber-200",
   violet:  "border-violet-200",
+  green:   "border-[#7FB509]/40",
 };
 
 const ICON_BG_MAP = {
@@ -24,6 +25,7 @@ const ICON_BG_MAP = {
   emerald: "bg-emerald-50",
   amber:   "bg-amber-50",
   violet:  "bg-violet-50",
+  green:   "bg-[#f0fce8]",
 };
 
 const TITLE_MAP = {
@@ -31,6 +33,7 @@ const TITLE_MAP = {
   emerald: "text-emerald-600",
   amber:   "text-amber-600",
   violet:  "text-violet-600",
+  green:   "text-[#5a8508]",
 };
 
 const PILL_MAP = {
@@ -38,6 +41,7 @@ const PILL_MAP = {
   emerald: "bg-emerald-50 text-emerald-500",
   amber:   "bg-amber-50 text-amber-500",
   violet:  "bg-violet-50 text-violet-500",
+  green:   "bg-[#f0fce8] text-[#5a8508]",
 };
 
 export default function SectionBlock({
@@ -61,10 +65,23 @@ export default function SectionBlock({
       {/* Question cards */}
       {questions.map((questionData, i) => {
         const globalIndex = allQuestions.indexOf(questionData);
-        const selectedAnswer = answers?.[questionData.question];
+        const qAny = questionData as { id?: string; question: string; options?: string[] };
+        let selectedAnswer =
+          (qAny.id ? answers?.[qAny.id] : undefined) ?? answers?.[questionData.question];
+        // Resolve letter → option label for this question (avoids shared-stem collisions)
+        if (selectedAnswer && /^[A-D]$/i.test(String(selectedAnswer).trim()) && qAny.options?.length) {
+          const L = String(selectedAnswer).trim().toUpperCase();
+          const opt = qAny.options.find(
+            (o) => o === L || o.startsWith(`${L}.`) || o.startsWith(`${L} `)
+          );
+          if (opt) {
+            selectedAnswer =
+              opt.startsWith(`${L}.`) || opt.startsWith(`${L} `) ? opt : `${L}. ${opt}`;
+          }
+        }
         return (
           <QuestionCard
-            key={i}
+            key={qAny.id || i}
             questionData={questionData}
             index={i}
             globalIndex={globalIndex}

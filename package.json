@@ -6,7 +6,13 @@
     "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "ged:import:dry": "node scripts/import-ged-bank.mjs --dry-run",
+    "ged:import": "node scripts/import-ged-bank.mjs --apply",
+    "psat:import:dry": "node scripts/import-psat-bank.mjs --dry-run",
+    "psat:import": "node scripts/import-psat-bank.mjs --apply",
+    "ssat:import:dry": "node scripts/import-ssat-bank.mjs --dry-run",
+    "ssat:import": "node scripts/import-ssat-bank.mjs --apply"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.2.0",

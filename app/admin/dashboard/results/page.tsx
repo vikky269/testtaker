@@ -46,6 +46,7 @@ interface StudentResult {
   overall_score: number;
   total_time: number;
   test_type?: string;
+  created_at?: string;
   math_duration?:    number | null;
   ela_duration?:     number | null;
   science_duration?: number | null;
@@ -342,9 +343,35 @@ export default function ResultsPage() {
   // ── Load data ──────────────────────────────────────────────────────────────
   useEffect(() => {
     const load = async () => {
-      const { data, error } = await supabase
-        .from('leaderboard').select('*').order('overall_score', { ascending: false });
-      if (!error && data) { setResults(data); setFiltered(data); }
+      const [{ data, error }, gedSubs] = await Promise.all([
+        supabase.from('leaderboard').select('*').order('overall_score', { ascending: false }),
+        supabase
+          .from('test_submissions')
+          .select('email, created_at, durations')
+          .eq('test_type', 'ged'),
+      ]);
+
+      // Practice/mock must not sit in Pending — hide any GED leaderboard rows that
+      // match a practice/mock submission (covers rows created before routing fix).
+      const skipKeys = new Set<string>();
+      for (const sub of gedSubs.data ?? []) {
+        const mode = sub.durations?.assessment_mode || sub.durations?.mode;
+        if (mode !== 'practice' && mode !== 'mock') continue;
+        const email = (sub.email || '').toLowerCase();
+        if (!email || !sub.created_at) continue;
+        const day = String(sub.created_at).slice(0, 10);
+        skipKeys.add(`${email}|${day}`);
+      }
+
+      const rows = (data ?? []).filter((r) => {
+        if (r.test_type !== 'ged') return true;
+        const email = (r.email || '').toLowerCase();
+        const day = r.created_at ? String(r.created_at).slice(0, 10) : '';
+        if (email && day && skipKeys.has(`${email}|${day}`)) return false;
+        return true;
+      });
+
+      if (!error) { setResults(rows); setFiltered(rows); }
       setLoading(false);
     };
     load();

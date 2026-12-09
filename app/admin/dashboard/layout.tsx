@@ -41,6 +41,7 @@ const NAV_SECTIONS: {
       { href: '/admin/dashboard/ged-results', icon: GraduationCap, label: 'GED Assessments' },
       { href: '/admin/dashboard/ssat-results', icon: ClipboardList, label: 'SSAT Assessments' },
       { href: '/admin/dashboard/psat-results', icon: FileCheck2, label: 'PSAT Assessments' },
+      { href: '/admin/dashboard/sat-results', icon: FileCheck2, label: 'SAT Assessments' },
       { href: '/admin/dashboard/shsat-results', icon: FileText, label: 'SHSAT Assessments' },
     ],
   },

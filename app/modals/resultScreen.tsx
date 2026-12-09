@@ -165,7 +165,12 @@ export default function ResultsScreen({
   quizQuestions,
   answers,
 }: ResultsScreenProps) {
-  const brandGreen = isGed || examLabel === "SHSAT" || examLabel === "PSAT" || examLabel === "SSAT";
+  const brandGreen =
+    isGed ||
+    examLabel === "SHSAT" ||
+    examLabel === "PSAT" ||
+    examLabel === "SSAT" ||
+    examLabel === "SAT";
   const badgeClass = brandGreen ? "bg-[#7FB509]" : "bg-indigo-600";
   const examName = examLabel || (isGed ? "GED" : isSat ? "SAT" : "Quiz");
 

@@ -127,6 +127,15 @@ function QuizCard({
   const [shsatMockScope, setShsatMockScope] = useState<"full" | "math" | "ela">("full");
   const [shsatStartSubject, setShsatStartSubject] = useState<"ela" | "math">("ela");
   const [shsatLaunchQuery, setShsatLaunchQuery] = useState("");
+  const [showSatIntro, setShowSatIntro] = useState(false);
+  const [satMode, setSatMode] = useState<"practice" | "mock">("mock");
+  const [satConfigStep, setSatConfigStep] = useState<"mode" | "config">("mode");
+  const [satPracticeSubject, setSatPracticeSubject] = useState<"math" | "rw">("math");
+  const [satPracticeCount, setSatPracticeCount] = useState(20);
+  const [satPracticeTimed, setSatPracticeTimed] = useState(true);
+  const [satPracticeDifficulty, setSatPracticeDifficulty] = useState<"all" | "easy" | "intermediate" | "hard">("all");
+  const [satMockScope, setSatMockScope] = useState<"full" | "math" | "rw">("full");
+  const [satLaunchQuery, setSatLaunchQuery] = useState("");
   const [showUkComingSoon, setShowUkComingSoon] = useState(false);
   const router = useRouter();
 
@@ -171,6 +180,15 @@ function QuizCard({
     return `?mode=mock&level=${shsatLevel}&scope=${shsatMockScope}${start}&fresh=1`;
   };
 
+  const buildSatLaunchQuery = () => {
+    if (satMode === "practice") {
+      const diffs =
+        satPracticeDifficulty === "all" ? "" : `&difficulties=${satPracticeDifficulty}`;
+      return `?mode=practice&level=digital_sat&subject=${satPracticeSubject}&count=${satPracticeCount}&timed=${satPracticeTimed ? "1" : "0"}${diffs}&fresh=1`;
+    }
+    return `?mode=mock&level=digital_sat&scope=${satMockScope}&fresh=1`;
+  };
+
   const gradePickerOptions = isUkQuizAssessment ? ukYearOptions : quizassesmentOptions;
 
   const handleTestClick = (testId: string) => {
@@ -199,7 +217,7 @@ function QuizCard({
     } else if (testId === "shsat") {
       setSelectedGrade("SHSAT"); setShowShsatIntro(true); return;
     } else if (testId === "sat") {
-      setSelectedGrade("SAT"); setStep(3); setSelectedTest(testId); return;
+      setSelectedGrade("SAT"); setShowSatIntro(true); return;
     } else {
       setIsQuizAssessment(false); setIsUkQuizAssessment(false);
     }
@@ -238,7 +256,12 @@ function QuizCard({
         );
         return;
       }
-       if (selectedGrade === "SAT") { router.push(`/quiz/sat`); return; }
+      if (selectedGrade === "SAT") {
+        router.push(
+          `/quiz/sat${satLaunchQuery || "?mode=mock&level=digital_sat&scope=full&fresh=1"}`
+        );
+        return;
+      }
       const gradeSlug = selectedGrade.toLowerCase().replace(/\s+/g, "-");
       if (isUkQuizAssessment) {
         tryStartUkOrShowComingSoon(gradeSlug);
@@ -852,6 +875,163 @@ function QuizCard({
                         setPsatConfigStep("mode");
                         setStep(3);
                         setSelectedTest("psat");
+                      }}
+                      className="flex-1 py-3 text-sm font-bold bg-[#7FB509] hover:bg-[#6a9a07] text-white rounded-xl cursor-pointer transition-colors">
+                      I&apos;m Ready →
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showSatIntro && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden max-h-[90vh] overflow-y-auto">
+            <div className="bg-[#1a2e05] px-6 py-5 text-white">
+              <p className="text-xs font-bold uppercase tracking-widest text-[#a3d926] mb-1">SmartMathz</p>
+              <h2 className="text-xl font-bold">
+                {satConfigStep === "mode"
+                  ? "Digital SAT Assessment"
+                  : satMode === "practice"
+                    ? "Practice setup"
+                    : "Mock SAT setup"}
+              </h2>
+            </div>
+            <div className="px-6 py-5">
+              {satConfigStep === "mode" ? (
+                <>
+                  <p className="text-sm text-gray-500 mb-4">Choose how you want to practice (MCQ only):</p>
+                  <div className="space-y-2.5 mb-5">
+                    {[
+                      { id: "practice" as const, title: "Practice", desc: "10–50 questions in Math or Reading & Writing · optional timer · feedback after each answer" },
+                      { id: "mock" as const, title: "Mock SAT", desc: "Full Mock (98 Q across four modules) or Math-only / R&W-only · timed modules" },
+                    ].map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setSatMode(m.id)}
+                        className={`w-full text-left rounded-xl px-4 py-3 border-2 transition-colors cursor-pointer ${
+                          satMode === m.id
+                            ? "border-[#7FB509] bg-[#f0fce8]"
+                            : "border-gray-100 bg-gray-50 hover:border-gray-200"
+                        }`}
+                      >
+                        <p className="text-sm font-bold text-gray-900">{m.title}</p>
+                        <p className="text-xs text-gray-500 mt-0.5">{m.desc}</p>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="flex gap-3">
+                    <button onClick={() => { setShowSatIntro(false); setSatConfigStep("mode"); }}
+                      className="flex-1 py-3 text-sm font-bold border border-gray-200 text-gray-600 rounded-xl hover:bg-gray-50 cursor-pointer transition-colors">
+                      Cancel
+                    </button>
+                    <button
+                      onClick={() => setSatConfigStep("config")}
+                      className="flex-1 py-3 text-sm font-bold bg-[#7FB509] hover:bg-[#6a9a07] text-white rounded-xl cursor-pointer transition-colors">
+                      Continue →
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {satMode === "practice" && (
+                    <div className="space-y-4 mb-5">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2">Subject</p>
+                        <div className="grid grid-cols-2 gap-2">
+                          {([
+                            ["math", "Math"],
+                            ["rw", "Reading & Writing"],
+                          ] as const).map(([id, label]) => (
+                            <button key={id} type="button" onClick={() => setSatPracticeSubject(id)}
+                              className={`py-2.5 text-sm font-semibold rounded-xl border cursor-pointer ${
+                                satPracticeSubject === id ? "border-[#7FB509] bg-[#f0fce8] text-[#5a8508]" : "border-gray-200 text-gray-700"
+                              }`}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2">Questions: {satPracticeCount}</p>
+                        <input type="range" min={10} max={50} step={5} value={satPracticeCount}
+                          onChange={(e) => setSatPracticeCount(Number(e.target.value))}
+                          className="w-full accent-[#7FB509] cursor-pointer" />
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2">Difficulty</p>
+                        <div className="grid grid-cols-2 gap-2">
+                          {([
+                            ["all", "All"],
+                            ["easy", "Easy"],
+                            ["intermediate", "Intermediate"],
+                            ["hard", "Hard"],
+                          ] as const).map(([id, label]) => (
+                            <button key={id} type="button" onClick={() => setSatPracticeDifficulty(id)}
+                              className={`py-2.5 text-sm font-semibold rounded-xl border cursor-pointer ${
+                                satPracticeDifficulty === id ? "border-[#7FB509] bg-[#f0fce8] text-[#5a8508]" : "border-gray-200 text-gray-700"
+                              }`}>{label}</button>
+                          ))}
+                        </div>
+                      </div>
+                      <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                        <input type="checkbox" checked={satPracticeTimed} onChange={(e) => setSatPracticeTimed(e.target.checked)}
+                          className="accent-[#7FB509] w-4 h-4" />
+                        Timed practice (~90s per question)
+                      </label>
+                    </div>
+                  )}
+                  {satMode === "mock" && (
+                    <div className="mb-5">
+                      <p className="text-sm text-gray-500 mb-3">
+                        Choose a full mock or a single timed subject:
+                      </p>
+                      <div className="space-y-2">
+                        <button
+                          type="button"
+                          onClick={() => setSatMockScope("full")}
+                          className={`w-full text-left rounded-xl px-4 py-3 border-2 cursor-pointer ${
+                            satMockScope === "full" ? "border-[#7FB509] bg-[#f0fce8]" : "border-gray-100 bg-gray-50"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-3">
+                            <span className="text-sm font-semibold text-gray-800">Full Mock SAT</span>
+                            <span className="text-xs text-gray-400 whitespace-nowrap">98 Q · 2h 14m</span>
+                          </div>
+                          <p className="text-xs text-gray-500 mt-1">
+                            R&amp;W Module 1 → R&amp;W Module 2 → Math Module 1 → Math Module 2
+                          </p>
+                        </button>
+                        {([
+                          ["math", "Math only", "44 Q · 70 min"],
+                          ["rw", "Reading & Writing only", "54 Q · 64 min"],
+                        ] as const).map(([id, label, meta]) => (
+                          <button key={id} type="button" onClick={() => setSatMockScope(id)}
+                            className={`w-full flex items-center justify-between rounded-xl px-4 py-3 border-2 cursor-pointer ${
+                              satMockScope === id ? "border-[#7FB509] bg-[#f0fce8]" : "border-gray-100 bg-gray-50"
+                            }`}>
+                            <span className="text-sm font-semibold text-gray-800">{label}</span>
+                            <span className="text-xs text-gray-400">{meta}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <div className="flex gap-3">
+                    <button onClick={() => setSatConfigStep("mode")}
+                      className="flex-1 py-3 text-sm font-bold border border-gray-200 text-gray-600 rounded-xl hover:bg-gray-50 cursor-pointer transition-colors">
+                      Back
+                    </button>
+                    <button
+                      onClick={() => {
+                        const q = buildSatLaunchQuery();
+                        setSatLaunchQuery(q);
+                        setShowSatIntro(false);
+                        setSatConfigStep("mode");
+                        setStep(3);
+                        setSelectedTest("sat");
                       }}
                       className="flex-1 py-3 text-sm font-bold bg-[#7FB509] hover:bg-[#6a9a07] text-white rounded-xl cursor-pointer transition-colors">
                       I&apos;m Ready →

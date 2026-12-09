@@ -2,14 +2,23 @@
 
 // app/quiz/sat/review/page.tsx
 // SAT review page — reads the latest test_submissions row for this student
-// (test_type='sat'), same durable, DB-sourced pattern as the GED review page.
+// (test_type='sat'). Note: unlike the randomizer, this page never imports
+// the big question pools — a finished submission stores its own 98 question
+// objects (drawn at attempt time), so review/report stay lightweight.
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase, withTimeout } from "@/lib/supabaseClient";
 import { toast } from "react-hot-toast";
-import { SAT_SECTIONS, SAT_SECTION_LABELS, type SATSectionKey } from "@/app/data/satdata";
-import { generateSatReport } from "@/app/utils/generateSatReport";
+import {
+  PSAT_SECTIONS as SAT_SECTIONS,
+  RW_TOTAL,
+  MATH_TOTAL,
+  MODULE_TITLE,
+  type PSATModuleKey as SATModuleKey,
+} from "@/app/data/pSatconfig";
+import { SECTION_LABELS } from "@/lib/sat/types";
+import { generatePsatReport as generateSatReport } from "@/app/utils/generatepSatReport";
 import SectionBlock from "@/app/components/SectionBlock/SectionBlock";
 
 interface SatSubmission {
@@ -17,12 +26,15 @@ interface SatSubmission {
   created_at: string;
   full_name: string | null;
   email: string | null;
-  questions: { id: string; question: string; options: string[]; correctAnswer?: string; answer?: string }[];
+  questions: { question: string; options: string[]; correctAnswer?: string; answer?: string; domain?: string; section?: string; id?: string }[];
   answers: Record<string, string>;
   math_score: number | null;
-  ela_score: number | null; // reading & writing
+  ela_score: number | null; // Reading & Writing
   overall_score: number | null;
-  durations: { totalDuration?: number; mathDuration?: number; elaDuration?: number } | null;
+  durations: {
+    totalDuration?: number; mathDuration?: number; elaDuration?: number;
+    rw1Duration?: number; rw2Duration?: number; math1Duration?: number; math2Duration?: number;
+  } | null;
 }
 
 const fmtSec = (s?: number) => {
@@ -31,15 +43,58 @@ const fmtSec = (s?: number) => {
   return `${m}m ${sec}s`;
 };
 
-const SECTION_COLOR: Record<SATSectionKey, "indigo" | "emerald" | "amber"> = {
-  reading: "emerald", math: "indigo",
+const SECTION_COLOR: Record<string, "indigo" | "emerald" | "amber"> = {
+  rw1: "emerald", rw2: "emerald", rw: "emerald",
+  math1: "indigo", math2: "indigo", math: "indigo",
 };
-const SECTION_EMOJI: Record<SATSectionKey, string> = { reading: "📖", math: "🔢" };
+const SECTION_EMOJI: Record<string, string> = {
+  rw1: "📖", rw2: "📖", rw: "📖",
+  math1: "🔢", math2: "🔢", math: "🔢",
+};
 
-function getSatBand(correctCount: number): { label: string; desc: string; colorClass: string } {
-  if (correctCount >= 18) return { label: "Strong", desc: "On track for a competitive SAT score.", colorClass: "text-emerald-700" };
-  if (correctCount >= 14) return { label: "Solid Foundation", desc: "Focus on missed question types for refinement.", colorClass: "text-blue-700" };
-  if (correctCount >= 10) return { label: "Developing", desc: "Review core concepts in both sections before full-length practice tests.", colorClass: "text-amber-700" };
+function isAnswerCorrect(
+  q: {
+    question: string;
+    correctAnswer?: string;
+    answer?: string;
+    id?: string;
+    options?: string[];
+  },
+  answers: Record<string, string>
+) {
+  const raw = (q.id ? answers?.[q.id] : undefined) ?? answers?.[q.question];
+  if (raw == null || raw === '') return false;
+  const want = q.correctAnswer || q.answer;
+  if (!want) return false;
+
+  let given = String(raw);
+  if (/^[A-D]$/i.test(given.trim()) && q.options?.length) {
+    const L = given.trim().toUpperCase();
+    const opt = q.options.find((o) => o === L || o.startsWith(`${L}.`) || o.startsWith(`${L} `));
+    if (opt) given = opt.startsWith(`${L}.`) || opt.startsWith(`${L} `) ? opt : `${L}. ${opt}`;
+  }
+
+  const givenLetter = given.trim().match(/^([A-D])\b/i)?.[1]?.toUpperCase();
+  const wantLetter = String(want).trim().match(/^([A-D])\b/i)?.[1]?.toUpperCase();
+  if (givenLetter && wantLetter) return givenLetter === wantLetter;
+
+  return (
+    given === want ||
+    given.startsWith(`${want}.`) ||
+    String(want).startsWith(`${given}.`)
+  );
+}
+
+function getReadinessBand(correct: number, total: number): { label: string; desc: string; colorClass: string } {
+  const pct = total > 0 ? (correct / total) * 100 : 0;
+  if (pct >= 85)
+    return { label: "Strong", desc: "On track for competitive Digital SAT performance.", colorClass: "text-emerald-700" };
+  if (pct >= 70)
+    return { label: "Proficient", desc: "Solid command — tighten missed domains.", colorClass: "text-blue-700" };
+  if (pct >= 50)
+    return { label: "Developing", desc: "Review core skills before another timed mock.", colorClass: "text-amber-700" };
+  if (pct >= 30)
+    return { label: "Emerging", desc: "Build foundations with targeted practice sets.", colorClass: "text-orange-700" };
   return { label: "Foundational", desc: "Foundational review recommended before timed practice.", colorClass: "text-red-700" };
 }
 
@@ -104,22 +159,48 @@ export default function SatReviewPage() {
     </div>
   );
 
-  const sectionResults = SAT_SECTIONS.map((sec) => {
-    const qs = (sub.questions ?? []).slice(sec.start, sec.end);
-    const correct = qs.filter((q) => sub.answers?.[q.question] === (q.correctAnswer || q.answer)).length;
-    return { key: sec.key, label: SAT_SECTION_LABELS[sec.key], qs, correct, total: qs.length };
-  });
+  const allQs = sub.questions ?? [];
+  const hasSections = allQs.some((q) => q.section);
+  const sectionResults = hasSections
+    ? (["rw1", "rw2", "math1", "math2", "rw", "math"] as const)
+        .map((key) => {
+          const qs = allQs.filter((q) => q.section === key);
+          const correct = qs.filter((q) => isAnswerCorrect(q, sub.answers ?? {})).length;
+          return {
+            key,
+            label:
+              (SECTION_LABELS as Record<string, string>)[key] ||
+              (MODULE_TITLE as Record<string, string>)[key] ||
+              key,
+            qs,
+            correct,
+            total: qs.length,
+          };
+        })
+        .filter((r) => r.total > 0)
+    : SAT_SECTIONS.map((sec) => {
+        const qs = allQs.slice(sec.start, sec.end);
+        const correct = qs.filter((q) => isAnswerCorrect(q, sub.answers ?? {})).length;
+        return { key: sec.key as SATModuleKey, label: sec.label, qs, correct, total: qs.length };
+      });
 
   const totalCorrect = sectionResults.reduce((s, r) => s + r.correct, 0);
-  const readingScore = sub.ela_score != null ? Math.round(sub.ela_score) : 0;
+  const totalQ = allQs.length || 98;
+  const rwQs = sectionResults.filter((r) => String(r.key).startsWith("rw"));
+  const mathQs = sectionResults.filter((r) => String(r.key).startsWith("math"));
+  const rwCorrect = rwQs.reduce((s, r) => s + r.correct, 0);
+  const mathCorrect = mathQs.reduce((s, r) => s + r.correct, 0);
+  const rwTotal = rwQs.reduce((s, r) => s + r.total, 0) || RW_TOTAL;
+  const mathTotal = mathQs.reduce((s, r) => s + r.total, 0) || MATH_TOTAL;
+  const rwScore = sub.ela_score != null ? Math.round(sub.ela_score) : 0;
   const mathScore = sub.math_score != null ? Math.round(sub.math_score) : 0;
-  const satBand = getSatBand(totalCorrect);
+  const band = getReadinessBand(totalCorrect, totalQ);
 
   const statsStrip = [
     { label: "Score", val: `${Math.round(sub.overall_score ?? 0)}%`, cls: "text-gray-800" },
-    { label: "Correct", val: `${totalCorrect} / 20`, cls: "text-gray-800" },
+    { label: "Correct", val: `${totalCorrect} / ${totalQ}`, cls: "text-gray-800" },
     { label: "Total Time", val: fmtSec(sub.durations?.totalDuration), cls: "text-gray-800" },
-    { label: "Reading & Writing Time", val: fmtSec(sub.durations?.elaDuration), cls: "text-emerald-600" },
+    { label: "R&W Time", val: fmtSec(sub.durations?.elaDuration), cls: "text-emerald-600" },
     { label: "Math Time", val: fmtSec(sub.durations?.mathDuration), cls: "text-indigo-600" },
   ];
 
@@ -130,7 +211,7 @@ export default function SatReviewPage() {
           Test Review
         </span>
         <h1 className="text-2xl font-extrabold text-gray-900">SAT Practice Review</h1>
-        <p className={`text-sm font-semibold mt-1 ${satBand.colorClass}`}>{satBand.label} — {satBand.desc}</p>
+        <p className={`text-sm font-semibold mt-1 ${band.colorClass}`}>{band.label} — {band.desc}</p>
       </div>
 
       <div className="max-w-6xl mx-auto px-4 pt-8">
@@ -139,15 +220,17 @@ export default function SatReviewPage() {
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 text-center hover:-translate-y-1 transition-transform duration-200">
             <div className="w-10 h-10 rounded-xl bg-emerald-50 flex items-center justify-center text-xl mx-auto mb-3">📖</div>
             <p className="text-xs font-extrabold uppercase tracking-widest text-emerald-400 mb-1">Reading & Writing</p>
-            <p className="text-4xl font-extrabold text-emerald-600 leading-none">{readingScore}%</p>
+            <p className="text-4xl font-extrabold text-emerald-600 leading-none">{rwScore}%</p>
+            <p className="text-xs text-gray-400 mt-1">{rwCorrect} / {rwTotal} correct</p>
             <div className="mt-3 h-1.5 rounded-full bg-emerald-100 overflow-hidden">
-              <div className="h-full rounded-full bg-emerald-500 transition-all duration-700" style={{ width: `${readingScore}%` }} />
+              <div className="h-full rounded-full bg-emerald-500 transition-all duration-700" style={{ width: `${rwScore}%` }} />
             </div>
           </div>
           <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 text-center hover:-translate-y-1 transition-transform duration-200">
             <div className="w-10 h-10 rounded-xl bg-indigo-50 flex items-center justify-center text-xl mx-auto mb-3">🔢</div>
             <p className="text-xs font-extrabold uppercase tracking-widest text-indigo-400 mb-1">Mathematics</p>
             <p className="text-4xl font-extrabold text-indigo-600 leading-none">{mathScore}%</p>
+            <p className="text-xs text-gray-400 mt-1">{mathCorrect} / {mathTotal} correct</p>
             <div className="mt-3 h-1.5 rounded-full bg-indigo-100 overflow-hidden">
               <div className="h-full rounded-full bg-indigo-500 transition-all duration-700" style={{ width: `${mathScore}%` }} />
             </div>
@@ -156,9 +239,9 @@ export default function SatReviewPage() {
 
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 mb-8 text-center">
           <p className="text-xs font-extrabold uppercase tracking-widest text-gray-400 mb-1">
-            SAT Readiness · {totalCorrect} / 20 correct
+            SAT Readiness · {totalCorrect} / {totalQ} correct
           </p>
-          <p className={`text-2xl font-extrabold ${satBand.colorClass}`}>{satBand.label}</p>
+          <p className={`text-2xl font-extrabold ${band.colorClass}`}>{band.label}</p>
         </div>
 
         <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 mb-8 flex flex-wrap justify-center gap-6 md:gap-12 text-center">

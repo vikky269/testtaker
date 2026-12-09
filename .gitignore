@@ -39,6 +39,8 @@ eng.traineddata
 /SSAT_QUESTION_BANK_v2/
 /SHSAT/
 /SHSAT QUESTION BANKS/
+/SAT QUESTION BANK/
+.tmp-sat-import/
 
 # debug
 npm-debug.log*

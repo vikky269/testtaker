@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase, withTimeout } from '@/lib/supabaseClient';
 import { toast } from 'react-hot-toast';
-import { SHSAT_SECTIONS, ELA_TOTAL, MATH_TOTAL, type SHSATSectionKey } from '@/app/data/shsatConfig';
+import { SECTION_TITLE, type SHSATSectionKey } from '@/app/data/shsatConfig';
 import { generateShsatReport } from '@/app/utils/generateShsatReport';
 import SectionBlock from '@/app/components/SectionBlock/SectionBlock';
 
@@ -14,12 +14,14 @@ interface ShsatSubmission {
   full_name: string | null;
   email: string | null;
   questions: {
+    id?: string;
     question: string;
     options: string[];
     correctAnswer?: string;
     answer?: string;
     domain?: string;
     subtopic?: string;
+    section?: string;
   }[];
   answers: Record<string, string>;
   math_score: number | null;
@@ -45,6 +47,27 @@ const fmtDate = (d: string) =>
     month: 'short',
     day: 'numeric',
   });
+
+function studentChoice(
+  q: ShsatSubmission['questions'][number],
+  answers: Record<string, string>
+): string | undefined {
+  if (q.id && answers[q.id] != null) return answers[q.id];
+  return answers[q.question];
+}
+
+function isRight(
+  q: ShsatSubmission['questions'][number],
+  answers: Record<string, string>
+): boolean {
+  const given = studentChoice(q, answers);
+  const want = q.correctAnswer || q.answer;
+  if (!given || !want) return false;
+  const g = String(given).trim().match(/^([A-D])\b/i)?.[1]?.toUpperCase();
+  const w = String(want).trim().match(/^([A-D])\b/i)?.[1]?.toUpperCase();
+  if (g && w) return g === w;
+  return given === want || String(given).startsWith(`${want}.`) || String(want).startsWith(`${given}.`);
+}
 
 export default function ShsatReviewPage() {
   const router = useRouter();
@@ -118,14 +141,18 @@ export default function ShsatReviewPage() {
     );
   }
 
-  const sectionResults = SHSAT_SECTIONS.map((sec) => {
-    const qs = (sub.questions ?? []).slice(sec.start, sec.end);
-    const correct = qs.filter(
-      (q) => sub.answers?.[q.question] === (q.correctAnswer || q.answer)
-    ).length;
+  const allQs = sub.questions ?? [];
+  const hasSections = allQs.some((q) => q.section === 'ela' || q.section === 'math');
+  const sectionKeys: SHSATSectionKey[] = hasSections
+    ? (['ela', 'math'] as const).filter((k) => allQs.some((q) => q.section === k))
+    : (['ela'] as SHSATSectionKey[]);
+
+  const sectionResults = sectionKeys.map((key) => {
+    const qs = hasSections ? allQs.filter((q) => q.section === key) : allQs;
+    const correct = qs.filter((q) => isRight(q, sub.answers ?? {})).length;
     return {
-      key: sec.key as SHSATSectionKey,
-      label: sec.label,
+      key,
+      label: SECTION_TITLE[key],
       qs,
       correct,
       total: qs.length,
@@ -133,8 +160,11 @@ export default function ShsatReviewPage() {
   });
 
   const totalCorrect = sectionResults.reduce((s, r) => s + r.correct, 0);
+  const totalQs = allQs.length || 1;
   const elaScore = sub.ela_score != null ? Math.round(sub.ela_score) : 0;
   const mathScore = sub.math_score != null ? Math.round(sub.math_score) : 0;
+  const elaBlock = sectionResults.find((r) => r.key === 'ela');
+  const mathBlock = sectionResults.find((r) => r.key === 'math');
 
   return (
     <div className="min-h-screen bg-gray-50 pb-16 mt-12">
@@ -144,33 +174,35 @@ export default function ShsatReviewPage() {
         </span>
         <h1 className="text-2xl font-extrabold text-gray-900">SHSAT Practice Review</h1>
         <p className="text-sm font-semibold mt-1 text-gray-500">
-          {Math.round(sub.overall_score ?? 0)}% overall · {totalCorrect} /{' '}
-          {ELA_TOTAL + MATH_TOTAL} correct
+          {Math.round(sub.overall_score ?? 0)}% overall · {totalCorrect} / {totalQs} correct
         </p>
       </div>
 
       <div className="max-w-6xl mx-auto px-4 pt-8">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 text-center">
-            <p className="text-xs font-extrabold uppercase tracking-widest text-emerald-400 mb-1">
-              English Language Arts
-            </p>
-            <p className="text-4xl font-extrabold text-emerald-600 leading-none">{elaScore}%</p>
-            <p className="text-xs text-gray-400 mt-1">
-              {sectionResults[0]?.correct ?? 0} / {ELA_TOTAL} correct ·{' '}
-              {fmtSec(sub.durations?.elaDuration)}
-            </p>
-          </div>
-          <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 text-center">
-            <p className="text-xs font-extrabold uppercase tracking-widest text-indigo-400 mb-1">
-              Mathematics
-            </p>
-            <p className="text-4xl font-extrabold text-indigo-600 leading-none">{mathScore}%</p>
-            <p className="text-xs text-gray-400 mt-1">
-              {sectionResults[1]?.correct ?? 0} / {MATH_TOTAL} correct ·{' '}
-              {fmtSec(sub.durations?.mathDuration)}
-            </p>
-          </div>
+          {elaBlock && (
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 text-center">
+              <p className="text-xs font-extrabold uppercase tracking-widest text-emerald-400 mb-1">
+                English Language Arts
+              </p>
+              <p className="text-4xl font-extrabold text-emerald-600 leading-none">{elaScore}%</p>
+              <p className="text-xs text-gray-400 mt-1">
+                {elaBlock.correct} / {elaBlock.total} correct · {fmtSec(sub.durations?.elaDuration)}
+              </p>
+            </div>
+          )}
+          {mathBlock && (
+            <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 text-center">
+              <p className="text-xs font-extrabold uppercase tracking-widest text-indigo-400 mb-1">
+                Mathematics
+              </p>
+              <p className="text-4xl font-extrabold text-indigo-600 leading-none">{mathScore}%</p>
+              <p className="text-xs text-gray-400 mt-1">
+                {mathBlock.correct} / {mathBlock.total} correct ·{' '}
+                {fmtSec(sub.durations?.mathDuration)}
+              </p>
+            </div>
+          )}
         </div>
 
         {sectionResults.map((r) => (
@@ -180,7 +212,7 @@ export default function ShsatReviewPage() {
             emoji={r.key === 'ela' ? '📖' : '🔢'}
             color={r.key === 'ela' ? 'emerald' : 'indigo'}
             questions={r.qs}
-            allQuestions={sub.questions ?? []}
+            allQuestions={allQs}
             answers={sub.answers ?? {}}
           />
         ))}

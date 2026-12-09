@@ -1040,6 +1040,7 @@ export default function GedQuizPage() {
           isGrade9Or10={false}
           isSat={false}
           isGed={true}
+          examLabel="GED"
           gedMode={gedMode}
           gedScores={
             gedScores || {

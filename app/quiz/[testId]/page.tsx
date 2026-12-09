@@ -861,6 +861,7 @@ export default function Quiz() {
         <ResultsScreen
           isGrade9Or10={isGrade9Or10}
           isSat={isSat}
+          examLabel={isSat ? "SAT" : undefined}
           satReadingScore={satReadingScore}
           satMathScore={satMathScore}
           satCorrectCount={satCorrectCount}

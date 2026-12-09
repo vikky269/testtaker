@@ -118,7 +118,6 @@ export default function SkillResultsSummary({
   const mathRows = breakdown.domains.filter((d) => d.subject === 'math');
   const elaRows = breakdown.domains.filter((d) => d.subject === 'ela');
   const scienceRows = breakdown.domains.filter((d) => d.subject === 'science');
-  const perfect = breakdown.percent === 100;
   const isAdmin = variant === 'admin';
 
   const resolvedName = (() => {
@@ -244,14 +243,14 @@ export default function SkillResultsSummary({
         diagnosis or placement evaluation.
       </p>
 
-      {(showDownload || (showReview && onReview) || (showHome && onGoHome && (perfect || isAdmin))) && (
-        <div className="flex flex-col items-center gap-3 sm:flex-row sm:justify-center sm:flex-wrap">
+      {(showDownload || (showReview && onReview) || (showHome && onGoHome)) && (
+        <div className="mx-auto grid w-full max-w-xl grid-cols-1 gap-3 sm:grid-cols-2">
           {showDownload && (
             <button
               type="button"
               onClick={handleDownload}
               disabled={downloading}
-              className="rounded-full bg-indigo-600 px-8 py-3 text-sm font-bold text-white shadow-md transition hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-70"
+              className="rounded-2xl bg-indigo-600 px-6 py-3.5 text-sm font-bold text-white shadow-md transition hover:bg-indigo-700 disabled:cursor-wait disabled:opacity-70 sm:col-span-2"
             >
               {downloading ? 'Preparing PDF…' : 'Download results PDF'}
             </button>
@@ -260,18 +259,18 @@ export default function SkillResultsSummary({
             <button
               type="button"
               onClick={onReview}
-              className="rounded-full bg-emerald-500 px-8 py-3 text-sm font-bold text-white shadow-md transition hover:bg-emerald-600"
+              className="rounded-2xl bg-emerald-500 px-6 py-3.5 text-sm font-bold text-white shadow-md transition hover:bg-emerald-600"
             >
-              {isAdmin ? 'Jump to question review' : 'View detailed review'}
+              {isAdmin ? 'Jump to question review' : 'Review assessment'}
             </button>
           )}
-          {showHome && onGoHome && (perfect || isAdmin) ? (
+          {showHome && onGoHome ? (
             <button
               type="button"
               onClick={onGoHome}
-              className="rounded-full border border-neutral-200 bg-white px-8 py-3 text-sm font-bold text-neutral-700 shadow-sm transition hover:bg-neutral-50"
+              className="rounded-2xl border-2 border-emerald-500 bg-white px-6 py-3.5 text-sm font-bold text-emerald-700 transition hover:bg-emerald-50"
             >
-              {isAdmin ? 'Back to results' : 'Back to Home'}
+              {isAdmin ? 'Back to results' : 'Back to home'}
             </button>
           ) : null}
         </div>

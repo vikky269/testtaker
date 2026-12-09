@@ -460,9 +460,11 @@ export default function SatQuizPage() {
         <ResultsScreen
           isGrade9Or10={false}
           isSat={true}
+          examLabel="SAT"
           satReadingScore={Number(readingScore)}
           satMathScore={Number(mathScore)}
           satCorrectCount={correctCount}
+          showSatReadiness={true}
           calculateSectionScore={() => null}
           calculateScore={() => ({ combined: calculateSATOverallScore(satQuestions, answers) })}
           totalQuestions={satQuestions.length}

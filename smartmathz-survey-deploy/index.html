@@ -45,6 +45,17 @@ textarea{resize:vertical}
 .nps input:focus-visible+span{outline:3px solid #256fbc;outline-offset:2px}
 .nps-legend{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#506963;margin-top:6px}
 .contact-fields{margin-top:14px;padding:14px;border:1px dashed #a9bfb4;border-radius:12px;background:#f7fbf8}
+.other-entry{display:flex;gap:8px;align-items:stretch}
+.other-entry input{flex:1;margin:0}
+.other-entry button{flex-shrink:0;white-space:nowrap}
+.other-saved{display:none;margin-top:10px;padding:12px;border:1px solid #c5dfc0;border-radius:12px;background:#f3f9ef}
+.other-saved.is-visible{display:block}
+.other-saved-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.other-saved-head strong{font-size:13px;color:#174938}
+.other-chips{display:flex;flex-wrap:wrap;gap:6px}
+.other-chip{display:inline-flex;align-items:center;gap:4px;padding:6px 10px;border-radius:999px;background:#e4f2d6;border:1px solid #33755f;color:#143f34;font-size:13px;font-weight:650}
+.other-chip button{border:0;background:transparent;color:#245c4b;cursor:pointer;padding:0 2px;font-size:15px;line-height:1;min-height:auto}
+.btn-ghost{border-color:#a9bfb4;background:#fff;color:#174938;padding:8px 12px;font-size:13px}
 .bar{display:flex;justify-content:space-between;gap:12px;margin-top:9px}
 button{font:inherit;font-weight:750;padding:10px 16px;border-radius:10px;cursor:pointer;border:1px solid #24644f;background:white;color:#174938;min-height:44px}
 button.primary{background:#174938;color:white;margin-left:auto}
@@ -87,6 +98,20 @@ footer{text-align:center;margin-top:16px}
       <fieldset>
         <legend>Which subjects does your child take?</legend>
         <div id="subjects" class="options"></div>
+        <div class="row" id="subjectOtherWrap" hidden style="margin-top:12px;margin-bottom:0">
+          <label class="title" for="subjectOther">Please specify <span class="muted small">(type a subject, then press Enter or Save — use commas for several at once)</span></label>
+          <div class="other-entry" id="subjectOtherEdit">
+            <input id="subjectOther" name="subjectOther" maxlength="200" placeholder="e.g. Scratch, HTML, CSS" autocomplete="off">
+            <button type="button" class="primary" id="subjectOtherSave">Save</button>
+          </div>
+          <div class="other-saved" id="subjectOtherSaved" aria-live="polite">
+            <div class="other-saved-head">
+              <strong>✓ Saved subjects</strong>
+              <button type="button" class="btn-ghost" id="subjectOtherEditBtn">Edit</button>
+            </div>
+            <div class="other-chips" id="subjectOtherChips"></div>
+          </div>
+        </div>
       </fieldset>
     </section>
 
@@ -164,6 +189,94 @@ by('subjects').innerHTML = subjects
   )
   .join('');
 
+let otherSubjects = [];
+let otherEditing = true;
+
+function otherSubjectChecked() {
+  return [...form.querySelectorAll('input[name="subject"]')].some(
+    (b) => b.checked && b.value === 'Other'
+  );
+}
+
+function parseOtherSubjects(raw) {
+  return String(raw || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function getOtherSubjectsValue() {
+  return otherSubjects.join(', ');
+}
+
+function renderOtherChips() {
+  const wrap = by('subjectOtherChips');
+  wrap.replaceChildren();
+  otherSubjects.forEach((s, i) => {
+    const chip = document.createElement('span');
+    chip.className = 'other-chip';
+    chip.append(document.createTextNode(s));
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('data-remove', String(i));
+    btn.setAttribute('aria-label', `Remove ${s}`);
+    btn.textContent = '×';
+    chip.append(btn);
+    wrap.append(chip);
+  });
+}
+
+function setOtherEditMode(editing) {
+  otherEditing = editing;
+  by('subjectOtherEdit').hidden = !editing;
+  by('subjectOtherSaved').classList.toggle('is-visible', !editing && otherSubjects.length > 0);
+  by('subjectOther').disabled = !editing;
+  if (editing) {
+    by('subjectOther').value = getOtherSubjectsValue();
+    by('subjectOther').focus();
+  } else {
+    renderOtherChips();
+  }
+}
+
+function saveOtherSubjects() {
+  const incoming = parseOtherSubjects(by('subjectOther').value);
+  if (!incoming.length) {
+    by('subjectOther').setCustomValidity('Please specify the other subject(s), then press Save.');
+    by('subjectOther').reportValidity();
+    return false;
+  }
+  // Dedupe, keep first casing
+  const seen = new Set();
+  otherSubjects = [];
+  incoming.forEach((s) => {
+    const key = s.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    otherSubjects.push(s);
+  });
+  by('subjectOther').setCustomValidity('');
+  by('subjectOther').value = '';
+  setOtherEditMode(false);
+  return true;
+}
+
+function syncSubjectOtherField() {
+  const on = otherSubjectChecked();
+  by('subjectOtherWrap').hidden = !on;
+  if (!on) {
+    otherSubjects = [];
+    otherEditing = true;
+    by('subjectOther').value = '';
+    by('subjectOther').setCustomValidity('');
+    by('subjectOtherEdit').hidden = false;
+    by('subjectOtherSaved').classList.remove('is-visible');
+    by('subjectOtherChips').innerHTML = '';
+  } else if (!otherSubjects.length) {
+    setOtherEditMode(true);
+  }
+}
+
 function syncSubjectRequired() {
   const boxes = [...form.querySelectorAll('input[name="subject"]')];
   const any = boxes.some((b) => b.checked);
@@ -175,9 +288,39 @@ function syncSubjectRequired() {
     boxes[0].required = true;
     boxes[0].setCustomValidity('Select at least one subject.');
   }
+  syncSubjectOtherField();
+  if (otherSubjectChecked() && !otherSubjects.length) {
+    by('subjectOther').setCustomValidity('Please specify the other subject(s), then press Save.');
+  } else {
+    by('subjectOther').setCustomValidity('');
+  }
 }
 form.addEventListener('change', (e) => {
   if (e.target && e.target.name === 'subject') syncSubjectRequired();
+});
+by('subjectOther').addEventListener('input', () => {
+  if (by('subjectOther').value.trim() || otherSubjects.length) {
+    by('subjectOther').setCustomValidity('');
+  } else if (otherSubjectChecked()) {
+    by('subjectOther').setCustomValidity('Please specify the other subject(s), then press Save.');
+  }
+});
+by('subjectOther').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    saveOtherSubjects();
+  }
+});
+by('subjectOtherSave').addEventListener('click', () => saveOtherSubjects());
+by('subjectOtherEditBtn').addEventListener('click', () => setOtherEditMode(true));
+by('subjectOtherChips').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-remove]');
+  if (!btn) return;
+  const idx = Number(btn.getAttribute('data-remove'));
+  otherSubjects.splice(idx, 1);
+  if (!otherSubjects.length) setOtherEditMode(true);
+  else renderOtherChips();
+  syncSubjectRequired();
 });
 syncSubjectRequired();
 
@@ -243,6 +386,10 @@ function show(i) {
   by('next').hidden = i === 2;
   by('submit').hidden = i !== 2;
   by('error').style.display = 'none';
+  // Keep Other-subjects input disabled while showing the saved chips view
+  if (i === 0 && otherSubjectChecked()) {
+    by('subjectOther').disabled = !otherEditing;
+  }
 }
 
 function go(i) {
@@ -266,7 +413,18 @@ by('contactName').addEventListener('input', () => by('contactName').setCustomVal
 by('contactEmail').addEventListener('input', () => by('contactEmail').setCustomValidity(''));
 
 function advance() {
-  if (step === 0) syncSubjectRequired();
+  if (step === 0) {
+    if (otherSubjectChecked() && otherEditing && by('subjectOther').value.trim()) {
+      saveOtherSubjects();
+    }
+    syncSubjectRequired();
+    if (otherSubjectChecked() && !otherSubjects.length) {
+      setOtherEditMode(true);
+      by('subjectOther').setCustomValidity('Please specify the other subject(s), then press Save.');
+      by('subjectOther').reportValidity();
+      return;
+    }
+  }
   if (step === 2 && by('contact').checked) {
     if (!by('contactName').value.trim()) {
       by('contactName').setCustomValidity('Please enter your name for follow-up.');
@@ -309,11 +467,19 @@ form.addEventListener('submit', async (e) => {
 
     const followup = by('contact').checked;
 
+    const selectedSubjects = [...form.querySelectorAll('input[name="subject"]:checked')].map(
+      (el) => el.value
+    );
+    const subjectOther = selectedSubjects.includes('Other')
+      ? getOtherSubjectsValue() || null
+      : null;
+
     const payload = {
       parent_name: followup ? by('contactName').value.trim() || null : null,
       parent_email: followup ? by('contactEmail').value.trim() || null : null,
       student_names: [],
-      subjects: [...form.querySelectorAll('input[name="subject"]:checked')].map((el) => el.value),
+      subjects: selectedSubjects,
+      subject_other: subjectOther,
       tutoring_quality: by('rating0').value || null,
       learning_progress: by('rating1').value || null,
       communication_support: by('rating2').value || null,
@@ -349,11 +515,20 @@ form.addEventListener('submit', async (e) => {
 
 by('another').onclick = () => {
   form.reset();
+  otherSubjects = [];
+  otherEditing = true;
   by('contactName').setCustomValidity('');
   by('contactEmail').setCustomValidity('');
   by('contactFields').hidden = true;
   by('contactName').required = false;
   by('contactEmail').required = false;
+  by('subjectOtherWrap').hidden = true;
+  by('subjectOtherEdit').hidden = false;
+  by('subjectOtherSaved').classList.remove('is-visible');
+  by('subjectOtherChips').innerHTML = '';
+  by('subjectOther').disabled = false;
+  by('subjectOther').value = '';
+  by('subjectOther').setCustomValidity('');
   syncSubjectRequired();
   by('error').style.display = 'none';
   by('submit').disabled = false;

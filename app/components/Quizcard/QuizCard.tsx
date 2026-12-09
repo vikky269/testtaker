@@ -15,8 +15,6 @@ import { beginFreshAssessment, hasUkBanksReady } from "@/app/utils/gradeAssessme
 
 const lato = Lato({ subsets: ["latin"], variable: "--font-lato", weight: ["400", "700"] });
 
-const stateOptions       = ["New York", "New Jersey", "Georgia", "Texas", "Maryland", "Ohio"];
-const gradeOptions       = ["Grade 3", "Grade 4", "Grade 5", "Grade 6", "Grade 7", "Grade 8"];
 const quizassesmentOptions = [
   "Pre-K", "Kindergarten", "1st Grade", "2nd Grade", "3rd Grade", "4th Grade",
   "5th Grade", "6th Grade", "7th Grade", "8th Grade", "9th Grade", "10th Grade",
@@ -69,13 +67,23 @@ const DIFFICULTY_COLOR: Record<string, string> = {
 };
 
 // ── Quiz Card ────────────────────────────────────────────────
-function QuizCard({ id, imageSrc, title, level, category, description, time, questions }: QuizCardProps) {
+function QuizCard({
+  id,
+  imageSrc,
+  title,
+  level,
+  category,
+  description,
+  time,
+  questions,
+  comingSoon = false,
+  ctaLabel,
+}: QuizCardProps) {
   const [selectedTest, setSelectedTest]     = useState<string | null>(null);
-  const [isStateTest, setIsStateTest]       = useState(false);
   const [isQuizAssessment, setIsQuizAssessment] = useState(false);
   const [isUkQuizAssessment, setIsUkQuizAssessment] = useState(false);
-  const [selectedState, setSelectedState]   = useState<string | null>(null);
   const [selectedGrade, setSelectedGrade]   = useState<string | null>(null);
+  const [showApComingSoon, setShowApComingSoon] = useState(false);
   const [step, setStep]                     = useState<1 | 2 | 3>(1);
   const [passcodeInput, setPasscodeInput]   = useState("");
   const [passcodeError, setPasscodeError]   = useState("");
@@ -109,6 +117,16 @@ function QuizCard({ id, imageSrc, title, level, category, description, time, que
   const [ssatMockScope, setSsatMockScope] = useState<"full" | "quantitative" | "reading" | "verbal">("full");
   const [ssatLaunchQuery, setSsatLaunchQuery] = useState("");
   const [showShsatIntro, setShowShsatIntro] = useState(false);
+  const [shsatMode, setShsatMode] = useState<"practice" | "mock">("mock");
+  const [shsatConfigStep, setShsatConfigStep] = useState<"mode" | "config">("mode");
+  const [shsatLevel, setShsatLevel] = useState<"grade_8" | "grade_9">("grade_8");
+  const [shsatPracticeSubject, setShsatPracticeSubject] = useState<"math" | "ela">("math");
+  const [shsatPracticeCount, setShsatPracticeCount] = useState(20);
+  const [shsatPracticeTimed, setShsatPracticeTimed] = useState(true);
+  const [shsatPracticeDifficulty, setShsatPracticeDifficulty] = useState<"all" | "easy" | "intermediate" | "hard">("all");
+  const [shsatMockScope, setShsatMockScope] = useState<"full" | "math" | "ela">("full");
+  const [shsatStartSubject, setShsatStartSubject] = useState<"ela" | "math">("ela");
+  const [shsatLaunchQuery, setShsatLaunchQuery] = useState("");
   const [showUkComingSoon, setShowUkComingSoon] = useState(false);
   const router = useRouter();
 
@@ -142,19 +160,36 @@ function QuizCard({ id, imageSrc, title, level, category, description, time, que
     return `?mode=mock&level=${ssatLevel}&scope=${ssatMockScope}&writing=1&fresh=1`;
   };
 
-  const gradePickerOptions = isUkQuizAssessment
-    ? ukYearOptions
-    : isStateTest
-    ? gradeOptions
-    : quizassesmentOptions;
+  const buildShsatLaunchQuery = () => {
+    if (shsatMode === "practice") {
+      const diffs =
+        shsatPracticeDifficulty === "all" ? "" : `&difficulties=${shsatPracticeDifficulty}`;
+      return `?mode=practice&level=${shsatLevel}&subject=${shsatPracticeSubject}&count=${shsatPracticeCount}&timed=${shsatPracticeTimed ? "1" : "0"}${diffs}&fresh=1`;
+    }
+    const start =
+      shsatMockScope === "full" ? `&startSubject=${shsatStartSubject}` : "";
+    return `?mode=mock&level=${shsatLevel}&scope=${shsatMockScope}${start}&fresh=1`;
+  };
+
+  const gradePickerOptions = isUkQuizAssessment ? ukYearOptions : quizassesmentOptions;
 
   const handleTestClick = (testId: string) => {
-    if (testId === "state-test") {
-      setIsStateTest(true); setIsQuizAssessment(false); setIsUkQuizAssessment(false); setStep(1);
-    } else if (testId === "quiz-assessment") {
-      setIsQuizAssessment(true); setIsUkQuizAssessment(false); setIsStateTest(false); setStep(2);
+    if (testId === "state-assessments" || testId === "state-test") {
+      router.push("/assessments/state");
+      return;
+    }
+    if (testId === "njgpa") {
+      router.push("/assessments/state/nj/graduation");
+      return;
+    }
+    if (testId === "ap-coming-soon" || comingSoon) {
+      setShowApComingSoon(true);
+      return;
+    }
+    if (testId === "quiz-assessment") {
+      setIsQuizAssessment(true); setIsUkQuizAssessment(false); setStep(2);
     } else if (testId === "uk-quiz-assessment") {
-      setIsUkQuizAssessment(true); setIsQuizAssessment(false); setIsStateTest(false); setStep(2);
+      setIsUkQuizAssessment(true); setIsQuizAssessment(false); setStep(2);
     } else if (testId === "ssat") {
       setSelectedGrade("SSAT"); setShowSsatIntro(true); return;
     } else if (testId === "ged") {
@@ -163,11 +198,10 @@ function QuizCard({ id, imageSrc, title, level, category, description, time, que
       setSelectedGrade("PSAT"); setShowPSatIntro(true); return;
     } else if (testId === "shsat") {
       setSelectedGrade("SHSAT"); setShowShsatIntro(true); return;
-     } else if (testId === "sat") {
+    } else if (testId === "sat") {
       setSelectedGrade("SAT"); setStep(3); setSelectedTest(testId); return;
-    } else
-      {
-      setIsStateTest(false); setIsQuizAssessment(false); setIsUkQuizAssessment(false);
+    } else {
+      setIsQuizAssessment(false); setIsUkQuizAssessment(false);
     }
     setSelectedTest(testId);
   };
@@ -199,49 +233,32 @@ function QuizCard({ id, imageSrc, title, level, category, description, time, que
         return;
       }
       if (selectedGrade === "SHSAT") {
-        localStorage.removeItem("shsatAttempt");
-        router.push(`/quiz/shsat`);
+        router.push(
+          `/quiz/shsat${shsatLaunchQuery || "?mode=mock&level=grade_8&scope=full&startSubject=ela&fresh=1"}`
+        );
         return;
       }
        if (selectedGrade === "SAT") { router.push(`/quiz/sat`); return; }
       const gradeSlug = selectedGrade.toLowerCase().replace(/\s+/g, "-");
-      const stateSlug = selectedState?.toLowerCase().replace(/\s+/g, "-");
       if (isUkQuizAssessment) {
         tryStartUkOrShowComingSoon(gradeSlug);
         return;
       }
-      // Fresh start from home → new random draw (don't resume a prior hung attempt)
       if (isQuizAssessment) {
         beginFreshAssessment();
       }
-      router.push(
-        isStateTest
-          ? `/quiz/state-test?state=${stateSlug}&grade=${gradeSlug}`
-          : `/quiz/quiz-assessment?grade=${gradeSlug}`
-      );
+      router.push(`/quiz/quiz-assessment?grade=${gradeSlug}`);
     } else {
       setPasscodeError("Incorrect passcode. Please try again.");
     }
   };
 
   const resetSelection = () => {
-    setSelectedTest(null); setIsStateTest(false); setIsQuizAssessment(false); setIsUkQuizAssessment(false);
-    setSelectedState(null); setSelectedGrade(null);
+    setSelectedTest(null); setIsQuizAssessment(false); setIsUkQuizAssessment(false);
+    setSelectedGrade(null);
     setPasscodeInput(""); setPasscodeError(""); setStep(1);
     setShowUkComingSoon(false);
-  };
-
-  const handleStartTest = () => {
-    if (isStateTest && selectedState && selectedGrade) {
-      router.push(`/quiz/state-test?state=${selectedState.toLowerCase().replace(/\s/g, "-")}&grade=${selectedGrade.toLowerCase().replace(" ", "-")}`);
-    } else if (isUkQuizAssessment && selectedGrade) {
-      tryStartUkOrShowComingSoon(selectedGrade.toLowerCase().replace(/\s+/g, "-"));
-    } else if (isQuizAssessment && selectedGrade) {
-      beginFreshAssessment();
-      router.push(`/quiz/quiz-assessment?grade=${selectedGrade.toLowerCase().replace(/\s+/g, "-")}`);
-    } else if (!isStateTest && !isQuizAssessment && !isUkQuizAssessment && selectedTest) {
-      router.push(`/quiz/${selectedTest}`);
-    }
+    setShowApComingSoon(false);
   };
 
  // const diffCls = DIFFICULTY_COLOR[difficulty] ?? "bg-gray-100 text-gray-600";
@@ -295,9 +312,17 @@ function QuizCard({ id, imageSrc, title, level, category, description, time, que
             <span className="flex items-center gap-1.5">
               <Clock className="w-3.5 h-3.5" />{time}
             </span>
-            <span className="flex items-center gap-1.5">
-              <FileText className="w-3.5 h-3.5" />{questions} Questions
-            </span>
+            {questions > 0 ? (
+              <span className="flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5" />
+                {questions} Questions
+              </span>
+            ) : (
+              <span className="flex items-center gap-1.5">
+                <FileText className="w-3.5 h-3.5" />
+                Choose your set
+              </span>
+            )}
           </div>
 
           {/* Divider */}
@@ -306,11 +331,15 @@ function QuizCard({ id, imageSrc, title, level, category, description, time, que
           {/* CTA */}
           <button
             onClick={() => handleTestClick(id)}
-            className="w-full flex items-center justify-center gap-2 py-2.5 text-sm font-bold
-                       border-2 border-[#7FB509] text-[#7FB509] rounded-xl
-                       hover:bg-[#7FB509] hover:text-white transition-all duration-200 cursor-pointer"
+            className={`w-full flex items-center justify-center gap-2 py-2.5 text-sm font-bold rounded-xl transition-all duration-200 cursor-pointer
+              ${
+                comingSoon
+                  ? "border-2 border-gray-200 text-gray-500 bg-gray-50 hover:bg-gray-100"
+                  : "border-2 border-[#7FB509] text-[#7FB509] hover:bg-[#7FB509] hover:text-white"
+              }`}
           >
-            Start Quiz <ChevronRight className="w-4 h-4" />
+            {ctaLabel || (comingSoon ? "Coming soon" : "Start Quiz")}{" "}
+            {!comingSoon && <ChevronRight className="w-4 h-4" />}
           </button>
         </div>
       </div>
@@ -837,40 +866,189 @@ function QuizCard({ id, imageSrc, title, level, category, description, time, que
 
       {showShsatIntro && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden">
-            <div className="bg-[#1a2e05] px-6 py-5 text-white">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden max-h-[90vh] flex flex-col">
+            <div className="bg-[#1a2e05] px-6 py-5 text-white flex-shrink-0">
               <p className="text-xs font-bold uppercase tracking-widest text-[#a3d926] mb-1">SmartMathz</p>
-              <h2 className="text-xl font-bold">SHSAT Evaluation</h2>
+              <h2 className="text-xl font-bold">
+                {shsatConfigStep === "mode"
+                  ? "SHSAT Assessment"
+                  : shsatMode === "practice"
+                    ? "Practice setup"
+                    : "Mock SHSAT setup"}
+              </h2>
             </div>
-            <div className="px-6 py-5">
-              <p className="text-sm text-gray-500 mb-4">Before you begin, here&apos;s what to expect:</p>
-              <div className="space-y-2.5 mb-5">
-                {[
-                  { label: "English Language Arts", meta: "50 questions · 90 min" },
-                  { label: "Mathematics", meta: "50 questions · 90 min" },
-                ].map((s) => (
-                  <div key={s.label} className="flex items-center justify-between bg-gray-50 rounded-xl px-4 py-2.5">
-                    <span className="text-sm font-semibold text-gray-800">{s.label}</span>
-                    <span className="text-xs text-gray-400">{s.meta}</span>
+            <div className="px-6 py-5 overflow-y-auto">
+              {shsatConfigStep === "mode" ? (
+                <>
+                  <p className="text-sm text-gray-500 mb-4">Choose how you want to practice today.</p>
+                  <div className="space-y-2.5 mb-5">
+                    {(
+                      [
+                        { id: "practice" as const, title: "Practice", desc: "10–50 questions · one subject · optional timer · instant feedback" },
+                        { id: "mock" as const, title: "Mock SHSAT", desc: "Full Mock 100 Q (50 ELA + 50 Math, 90 min each) or single subject · timed" },
+                      ] as const
+                    ).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        onClick={() => setShsatMode(m.id)}
+                        className={`w-full text-left rounded-xl border px-4 py-3 cursor-pointer transition-colors ${
+                          shsatMode === m.id
+                            ? "border-[#7FB509] bg-[#f0fce8]"
+                            : "border-gray-100 bg-gray-50 hover:border-gray-200"
+                        }`}
+                      >
+                        <span className="block text-sm font-semibold text-gray-800">{m.title}</span>
+                        <span className="block text-xs text-gray-500 mt-0.5">{m.desc}</span>
+                      </button>
+                    ))}
                   </div>
-                ))}
-              </div>
-              <div className="bg-amber-50 border border-amber-100 rounded-xl px-4 py-3 mb-5">
-                <p className="text-xs text-amber-800">
-                  📌 Math questions are drawn at random from a larger pool, so students usually see different sets.
-                  Each section is timed separately. Find a quiet space before starting.
-                </p>
-              </div>
-              <div className="flex gap-3">
-                <button onClick={() => setShowShsatIntro(false)}
-                  className="flex-1 py-3 text-sm font-bold border border-gray-200 text-gray-600 rounded-xl hover:bg-gray-50 cursor-pointer transition-colors">
-                  Cancel
-                </button>
-                <button onClick={() => { setShowShsatIntro(false); setStep(3); setSelectedTest("shsat"); }}
-                  className="flex-1 py-3 text-sm font-bold bg-[#7FB509] hover:bg-[#6a9a07] text-white rounded-xl cursor-pointer transition-colors">
-                  I&apos;m Ready →
-                </button>
-              </div>
+                  <div className="flex gap-3">
+                    <button onClick={() => setShowShsatIntro(false)}
+                      className="flex-1 py-3 text-sm font-bold border border-gray-200 text-gray-600 rounded-xl hover:bg-gray-50 cursor-pointer transition-colors">
+                      Cancel
+                    </button>
+                    <button onClick={() => setShsatConfigStep("config")}
+                      className="flex-1 py-3 text-sm font-bold bg-[#7FB509] hover:bg-[#6a9a07] text-white rounded-xl cursor-pointer transition-colors">
+                      Continue →
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="mb-4">
+                    <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2">Level</p>
+                    <div className="grid grid-cols-2 gap-2">
+                      {(
+                        [
+                          ["grade_8", "Grade 8 → 9"],
+                          ["grade_9", "Grade 9 → 10"],
+                        ] as const
+                      ).map(([id, label]) => (
+                        <button key={id} type="button" onClick={() => setShsatLevel(id)}
+                          className={`py-2.5 px-3 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                            shsatLevel === id ? "border-[#7FB509] bg-[#f0fce8] text-[#5a8508]" : "border-gray-200 text-gray-700"
+                          }`}>
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  {shsatMode === "practice" && (
+                    <div className="space-y-4 mb-5">
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2">Subject</p>
+                        <div className="grid grid-cols-2 gap-2">
+                          {(
+                            [
+                              ["ela", "ELA"],
+                              ["math", "Math"],
+                            ] as const
+                          ).map(([id, label]) => (
+                            <button key={id} type="button" onClick={() => setShsatPracticeSubject(id)}
+                              className={`py-2.5 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                                shsatPracticeSubject === id ? "border-[#7FB509] bg-[#f0fce8] text-[#5a8508]" : "border-gray-200 text-gray-700"
+                              }`}>
+                              {label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2">Questions: {shsatPracticeCount}</p>
+                        <input type="range" min={10} max={50} step={5} value={shsatPracticeCount}
+                          onChange={(e) => setShsatPracticeCount(Number(e.target.value))}
+                          className="w-full accent-[#7FB509]" />
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2">Difficulty</p>
+                        <div className="grid grid-cols-4 gap-1.5">
+                          {(["all", "easy", "intermediate", "hard"] as const).map((id) => (
+                            <button key={id} type="button" onClick={() => setShsatPracticeDifficulty(id)}
+                              className={`py-2 rounded-xl border text-[10px] font-bold uppercase cursor-pointer transition-colors ${
+                                shsatPracticeDifficulty === id ? "border-[#7FB509] bg-[#f0fce8] text-[#5a8508]" : "border-gray-200 text-gray-700"
+                              }`}>
+                              {id === "intermediate" ? "Med" : id}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                        <input type="checkbox" checked={shsatPracticeTimed} onChange={(e) => setShsatPracticeTimed(e.target.checked)}
+                          className="accent-[#7FB509]" />
+                        Timed practice
+                      </label>
+                    </div>
+                  )}
+                  {shsatMode === "mock" && (
+                    <div className="space-y-3 mb-5">
+                      <button type="button" onClick={() => setShsatMockScope("full")}
+                        className={`w-full text-left rounded-xl border px-4 py-3 cursor-pointer transition-colors ${
+                          shsatMockScope === "full" ? "border-[#7FB509] bg-[#f0fce8]" : "border-gray-100 bg-gray-50"
+                        }`}>
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-semibold text-gray-800">Full Mock SHSAT</span>
+                          <span className="text-xs text-gray-400">100 Q · 180 min</span>
+                        </div>
+                      </button>
+                      {(
+                        [
+                          ["ela", "ELA only", "50 Q · 90 min"],
+                          ["math", "Math only", "50 Q · 90 min"],
+                        ] as const
+                      ).map(([id, title, meta]) => (
+                        <button key={id} type="button" onClick={() => setShsatMockScope(id)}
+                          className={`w-full text-left rounded-xl border px-4 py-3 cursor-pointer transition-colors ${
+                            shsatMockScope === id ? "border-[#7FB509] bg-[#f0fce8]" : "border-gray-100 bg-gray-50"
+                          }`}>
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm font-semibold text-gray-800">{title}</span>
+                            <span className="text-xs text-gray-400">{meta}</span>
+                          </div>
+                        </button>
+                      ))}
+                      {shsatMockScope === "full" && (
+                        <div>
+                          <p className="text-xs font-bold uppercase tracking-widest text-gray-400 mb-2">Start with</p>
+                          <div className="grid grid-cols-2 gap-2">
+                            {(
+                              [
+                                ["ela", "ELA first"],
+                                ["math", "Math first"],
+                              ] as const
+                            ).map(([id, label]) => (
+                              <button key={id} type="button" onClick={() => setShsatStartSubject(id)}
+                                className={`py-2.5 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                                  shsatStartSubject === id ? "border-[#7FB509] bg-[#f0fce8] text-[#5a8508]" : "border-gray-200 text-gray-700"
+                                }`}>
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                  <div className="flex gap-3">
+                    <button onClick={() => setShsatConfigStep("mode")}
+                      className="flex-1 py-3 text-sm font-bold border border-gray-200 text-gray-600 rounded-xl hover:bg-gray-50 cursor-pointer transition-colors">
+                      ← Back
+                    </button>
+                    <button
+                      onClick={() => {
+                        const q = buildShsatLaunchQuery();
+                        setShsatLaunchQuery(q);
+                        setShowShsatIntro(false);
+                        setShsatConfigStep("mode");
+                        setStep(3);
+                        setSelectedTest("shsat");
+                      }}
+                      className="flex-1 py-3 text-sm font-bold bg-[#7FB509] hover:bg-[#6a9a07] text-white rounded-xl cursor-pointer transition-colors">
+                      I&apos;m Ready →
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -918,8 +1096,7 @@ function QuizCard({ id, imageSrc, title, level, category, description, time, que
                   <button
                     onClick={() => {
                       if (step === 2) {
-                        if (isStateTest) setStep(1);
-                        else resetSelection();
+                        resetSelection();
                         return;
                       }
                       // step 3 (passcode) — return to the correct prior screen
@@ -946,6 +1123,7 @@ function QuizCard({ id, imageSrc, title, level, category, description, time, que
                       if (selectedGrade === "SHSAT") {
                         setSelectedTest(null);
                         setShowShsatIntro(true);
+                        setShsatConfigStep("config");
                         return;
                       }
                       if (selectedGrade === "SAT") {
@@ -961,8 +1139,8 @@ function QuizCard({ id, imageSrc, title, level, category, description, time, que
                 )}
                 <div>
                   <p className="text-xs font-bold uppercase tracking-widest text-[#7FB509]">
-                    {isStateTest || isQuizAssessment || isUkQuizAssessment
-                      ? `Step ${step} of 3`
+                    {isQuizAssessment || isUkQuizAssessment
+                      ? `Step ${step} of 2`
                       : selectedGrade === "GED" ||
                           selectedGrade === "PSAT" ||
                           selectedGrade === "SSAT" ||
@@ -972,7 +1150,11 @@ function QuizCard({ id, imageSrc, title, level, category, description, time, que
                         : `Step ${step}`}
                   </p>
                   <h2 className="text-lg font-bold text-gray-900">
-                    {step === 1 ? "Select State" : step === 2 ? (isUkQuizAssessment ? "Select Year" : "Select Grade") : "Enter Passcode"}
+                    {step === 2
+                      ? isUkQuizAssessment
+                        ? "Select Year"
+                        : "Select Grade"
+                      : "Enter Passcode"}
                   </h2>
                 </div>
               </div>
@@ -982,36 +1164,6 @@ function QuizCard({ id, imageSrc, title, level, category, description, time, que
             </div>
 
             <div className="px-6 py-5">
-
-              {/* ── Step 1: State ── */}
-              {step === 1 && isStateTest && (
-                <div>
-                  <p className="text-sm text-gray-500 mb-4">Choose the state for your practice test.</p>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 mb-6">
-                    {stateOptions.map((state) => (
-                      <button
-                        key={state}
-                        onClick={() => setSelectedState(state)}
-                        className={`py-3 px-4 rounded-xl border text-sm font-semibold cursor-pointer transition-all duration-150
-                          ${selectedState === state
-                            ? "bg-[#7FB509] text-white border-[#7FB509] shadow-sm"
-                            : "bg-gray-50 border-gray-200 text-gray-700 hover:border-[#7FB509] hover:text-[#7FB509]"
-                          }`}
-                      >
-                        {state}
-                      </button>
-                    ))}
-                  </div>
-                  <button
-                    onClick={() => selectedState && setStep(2)}
-                    disabled={!selectedState}
-                    className="w-full py-3 text-sm font-bold rounded-xl cursor-pointer transition-all duration-150
-                               bg-[#7FB509] hover:bg-[#6b970a] text-white disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    Continue →
-                  </button>
-                </div>
-              )}
 
               {/* ── Step 2: Grade / Year ── */}
               {step === 2 && (
@@ -1100,7 +1252,7 @@ function QuizCard({ id, imageSrc, title, level, category, description, time, que
               )}
 
               {/* ── Direct start (non-assessment tests) ── */}
-              {!isStateTest && !isQuizAssessment && !isUkQuizAssessment && selectedGrade !== "GED" && selectedGrade !== "SAT" && selectedGrade !== "PSAT" && selectedGrade !== "SHSAT" && selectedGrade !== "SSAT" && (
+              {!isQuizAssessment && !isUkQuizAssessment && selectedGrade !== "GED" && selectedGrade !== "SAT" && selectedGrade !== "PSAT" && selectedGrade !== "SHSAT" && selectedGrade !== "SSAT" && (
                 <div className="text-center py-4">
                   <p className="text-gray-600 text-sm mb-6">
                     Ready to take the{" "}
@@ -1118,7 +1270,9 @@ function QuizCard({ id, imageSrc, title, level, category, description, time, que
                       Cancel
                     </button>
                     <button
-                      onClick={handleStartTest}
+                      onClick={() => {
+                        if (selectedTest) router.push(`/quiz/${selectedTest}`);
+                      }}
                       className="flex-1 py-3 text-sm font-bold bg-[#7FB509] hover:bg-[#6b970a]
                                  text-white rounded-xl cursor-pointer transition-colors"
                     >
@@ -1128,6 +1282,29 @@ function QuizCard({ id, imageSrc, title, level, category, description, time, que
                 </div>
               )}
 
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showApComingSoon && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+          <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md overflow-hidden">
+            <div className="bg-[#1a2e05] px-6 py-5 text-white">
+              <p className="text-xs font-bold uppercase tracking-widest text-[#a3d926] mb-1">SmartMathz</p>
+              <h2 className="text-xl font-bold">Advanced Placement</h2>
+            </div>
+            <div className="px-6 py-6 text-center">
+              <p className="text-2xl font-bold text-gray-900 mb-2">Coming soon</p>
+              <p className="text-sm text-gray-500 mb-6">
+                AP practice banks are being prepared. We&apos;ll unlock Start Quiz once published courses are available.
+              </p>
+              <button
+                onClick={() => setShowApComingSoon(false)}
+                className="w-full py-3 text-sm font-bold bg-[#7FB509] hover:bg-[#6a9a07] text-white rounded-xl cursor-pointer transition-colors"
+              >
+                Got it
+              </button>
             </div>
           </div>
         </div>

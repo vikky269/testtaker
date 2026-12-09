@@ -42,6 +42,7 @@ interface QuizBodyProps {
   isGed?: boolean; // NEW
   isPsat?: boolean;
   isSsat?: boolean;
+  isShsat?: boolean;
 
   // Section state — widened to include GED's "rla" | "social"
   quizSection: "math" | "ela" | "science" | "rla" | "social";
@@ -156,9 +157,9 @@ const SECTION_NAME_MAP: Record<string, string> = {
   reading: "Reading", verbal: "Verbal",
 };
 
-function getCurrentTheme(quizSection: string, satSection: string, isSat: boolean, isGed = false, isPsat = false, isSsat = false) {
-  // Entire GED / PSAT / SSAT assessment stays on brand green
-  if (isGed || isPsat || isSsat) return BRAND_GREEN;
+function getCurrentTheme(quizSection: string, satSection: string, isSat: boolean, isGed = false, isPsat = false, isSsat = false, isShsat = false) {
+  // Entire GED / PSAT / SSAT / SHSAT assessment stays on brand green
+  if (isGed || isPsat || isSsat || isShsat) return BRAND_GREEN;
   if (isSat) return satSection === "reading" ? SECTION_THEME.reading : SECTION_THEME.math;
   return SECTION_THEME[quizSection as keyof typeof SECTION_THEME] || SECTION_THEME.ela;
 }
@@ -213,7 +214,7 @@ function SectionListItem({
 
 export default function QuizBody({
   testid, stateParam, gradeParam, normalizedGrade,
-  isSATQuiz, isGrade9Or10, isSat, isPsat = false, isSsat = false, isGed = false,
+  isSATQuiz, isGrade9Or10, isSat, isPsat = false, isSsat = false, isShsat = false, isGed = false,
   includeScience = true,
   quizSection, satSection, isSatReading,
   activeQuestions, currentQuestionIndex, setCurrentQuestionIndex,
@@ -246,7 +247,7 @@ export default function QuizBody({
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [currentQuestionIndex]);
 
-  const theme = getCurrentTheme(quizSection, satSection, isSat, isGed, isPsat, isSsat);
+  const theme = getCurrentTheme(quizSection, satSection, isSat, isGed, isPsat, isSsat, isShsat);
   // Inline fallback so GED (esp. Social Studies) never sticks on a stale violet class
   const brandActiveStyle =
     theme === BRAND_GREEN ? ({ backgroundColor: "#7FB509" } as const) : undefined;
@@ -258,8 +259,8 @@ export default function QuizBody({
       : `${normalizedGrade === "sat" ? "SAT" : "SSAT"} Section: ${satSection === "reading" ? "Reading & Verbal" : "Math"}`
     : `${SECTION_NAME_MAP[quizSection] ?? quizSection} Section`;
 
-  const useIdAnswers = isGed || isPsat || isSsat;
-  const usesModuleNav = isGed || isPsat || isSsat;
+  const useIdAnswers = isGed || isPsat || isSsat || isShsat;
+  const usesModuleNav = isGed || isPsat || isSsat || isShsat;
 
   const answeredCount = activeQuestions.filter((q) =>
     useIdAnswers && (q.id || q.answerKey)
@@ -276,7 +277,7 @@ export default function QuizBody({
     ? ((currentQuestionIndex + 1) / activeQuestions.length) * 100
     : 0;
 
-  const showSectionBadge = isSATQuiz || isGrade9Or10 || isGed || isPsat || isSsat;
+  const showSectionBadge = isSATQuiz || isGrade9Or10 || isGed || isPsat || isSsat || isShsat;
   const title = quizTitle({ testid, stateParam, gradeParam });
 
   if (!currentQuestion) return null;
@@ -806,6 +807,27 @@ export default function QuizBody({
                     { key: "reading", label: "Reading", theme: SECTION_THEME.reading },
                     { key: "verbal", label: "Verbal", theme: SECTION_THEME.verbal },
                     { key: "quant2", label: "Quantitative 2", theme: SECTION_THEME.quant2 },
+                  ].map(({ key, label, theme: t }) => (
+                    <SectionListItem
+                      key={key}
+                      label={label}
+                      active={quizSection === key}
+                      theme={t}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {isShsat && (
+              <div className="mt-5 border-t border-neutral-100 pt-4">
+                <p className="mb-2 text-[11px] font-bold uppercase tracking-[0.16em] text-neutral-400">
+                  Sections
+                </p>
+                <div className="flex flex-col gap-1">
+                  {[
+                    { key: "ela", label: "English Language Arts", theme: SECTION_THEME.ela },
+                    { key: "math", label: "Mathematics", theme: SECTION_THEME.math },
                   ].map(({ key, label, theme: t }) => (
                     <SectionListItem
                       key={key}

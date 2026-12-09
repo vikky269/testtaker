@@ -1323,6 +1323,7 @@ export default function SsatQuizPage() {
         <ResultsScreen
           isGrade9Or10={false}
           isGed={true}
+          examLabel="SSAT"
           gedMode={ssatMode === "practice" ? "practice" : "mock"}
           gedScores={{
             math: String(ssatScores?.quantitative ?? "0"),
@@ -1336,6 +1337,12 @@ export default function SsatQuizPage() {
             rla: "Reading",
             science: "Verbal",
             social: "Writing",
+          }}
+          gedCardKeys={["math", "rla", "science"]}
+          gedSectionKeys={{
+            math: ["quantitative", "quant1", "quant2"],
+            rla: "reading",
+            science: "verbal",
           }}
           gedResultsEyebrow={
             ssatMode === "practice"

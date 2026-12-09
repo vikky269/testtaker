@@ -927,13 +927,6 @@ export default function PsatQuizPage() {
     );
   }
 
-  const mathTaken = topicBreakdown.some(
-    (t) => (t.section === "math" || t.section === "math1" || t.section === "math2") && t.total > 0
-  ) || formQuestions.some((q) => q.section === "math" || q.section === "math1" || q.section === "math2");
-  const rwTaken = topicBreakdown.some(
-    (t) => (t.section === "rw" || t.section === "rw1" || t.section === "rw2") && t.total > 0
-  ) || formQuestions.some((q) => q.section === "rw" || q.section === "rw1" || q.section === "rw2");
-
   return (
     <div>
       {!submitted ? (
@@ -1138,12 +1131,35 @@ export default function PsatQuizPage() {
       ) : (
         <ResultsScreen
           isGrade9Or10={false}
-          isSat={true}
-          satReadingScore={mathTaken ? Number(psatScores?.math ?? 0) : null}
-          satMathScore={rwTaken ? Number(psatScores?.rw ?? 0) : null}
-          satCorrectCount={Math.round(
-            (Number(psatScores?.overall ?? 0) / 100) * (formQuestions.length || 98)
-          )}
+          isSat={false}
+          isGed={true}
+          examLabel="PSAT"
+          gedMode={psatMode === "practice" ? "practice" : "mock"}
+          gedScores={{
+            math: String(psatScores?.math ?? "0"),
+            rla: String(psatScores?.rw ?? "0"),
+            science: "0",
+            social: "0",
+            overall: String(psatScores?.overall ?? "0"),
+          }}
+          gedSectionLabels={{
+            math: "Mathematics",
+            rla: "Reading & Writing",
+          }}
+          gedCardKeys={["math", "rla"]}
+          gedSectionKeys={{
+            math: ["math", "math1", "math2"],
+            rla: ["rw", "rw1", "rw2"],
+          }}
+          gedResultsEyebrow={
+            psatMode === "practice"
+              ? "Practice results"
+              : sectionOrder.length > 1
+                ? "Full Mock PSAT results"
+                : "Mock PSAT results"
+          }
+          resultsSubtitle="Here's how you did across each PSAT section"
+          gedTopicBreakdown={topicBreakdown}
           calculateSectionScore={() => null}
           calculateScore={() => ({
             combined: psatScores?.overall || "0.00",

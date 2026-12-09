@@ -12,7 +12,9 @@
     "psat:import:dry": "node scripts/import-psat-bank.mjs --dry-run",
     "psat:import": "node scripts/import-psat-bank.mjs --apply",
     "ssat:import:dry": "node scripts/import-ssat-bank.mjs --dry-run",
-    "ssat:import": "node scripts/import-ssat-bank.mjs --apply"
+    "ssat:import": "node scripts/import-ssat-bank.mjs --apply",
+    "shsat:import:dry": "node scripts/import-shsat-bank.mjs --dry-run",
+    "shsat:import": "node scripts/import-shsat-bank.mjs --apply"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.2.0",

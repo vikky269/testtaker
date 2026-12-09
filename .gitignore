@@ -27,6 +27,7 @@
 .tmp-ged-import/
 .tmp-psat-import/
 .tmp-ssat-import/
+.tmp-shsat-import/
 tmp/
 eng.traineddata
 *.zip
@@ -37,6 +38,7 @@ eng.traineddata
 /PSAT QUESTION BANK/
 /SSAT_QUESTION_BANK_v2/
 /SHSAT/
+/SHSAT QUESTION BANKS/
 
 # debug
 npm-debug.log*

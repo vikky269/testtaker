@@ -1,170 +1,516 @@
-'use client';
+"use client";
 
-// SHSAT diagnostic — ELA (90 min, 50 Q) then Math (90 min, 50 Q).
-// Question sets drawn once per attempt and locked in localStorage.
+// SmartMathz SHSAT — practice / mock (grade_8 | grade_9, math | ela, Full Mock 50+50).
 
-import { useEffect, useRef, useState, useMemo, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
-import { supabase, withTimeout } from '@/lib/supabaseClient';
-import toast from 'react-hot-toast';
+import { useEffect, useRef, useState, useMemo, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { supabase, withTimeout } from "@/lib/supabaseClient";
+import toast from "react-hot-toast";
 
+import type {
+  ShsatFormQuestion,
+  ShsatGradeScores,
+  ShsatLevel,
+  ShsatMode,
+  ShsatSectionKey,
+  ShsatTopicBreakdown,
+} from "@/lib/shsat/types";
 import {
-  SECTION_ORDER,
-  SECTION_TITLE,
-  SECTION_TIME,
-  type SHSATSectionKey,
-} from '@/app/data/shsatConfig';
+  FULL_MOCK_TIMER_SECONDS,
+  SECTION_LABELS,
+} from "@/lib/shsat/types";
 import {
-  drawFullAttempt,
-  lookupByIds,
-  idsOf,
-  type SHSATQuestion,
-} from '@/app/utils/shsatRandomizer';
-import {
-  loadShsatAttempt,
-  saveShsatAttempt,
-  clearShsatAttempt,
-} from '@/app/data/shsatAttemptStorage';
-import { calculateArrayScore } from '@/app/utils/ScoreUtils';
-import { annotateShsatQuestionsForSkills } from '@/app/utils/shsatSkillAreas';
-import QuizBody from '@/app/quizBody/quizBody';
-import ResultsScreen from '@/app/modals/resultScreen';
-import { useLiveEvaluation } from '@/app/hooks/useLiveEvaluation';
+  buildShsatTimingPayload,
+  type QuestionTimings,
+} from "@/lib/shsat/timing";
+import QuizBody from "@/app/quizBody/quizBody";
+import ResultsScreen from "@/app/modals/resultScreen";
+import { useLiveEvaluation } from "@/app/hooks/useLiveEvaluation";
 
-type SectionDurations = Record<SHSATSectionKey, number>;
-const EMPTY_DURATIONS: SectionDurations = { ela: 0, math: 0 };
+const FULL_ORDER: ShsatSectionKey[] = ["ela", "math"];
+
+const SESSION_ID =
+  typeof crypto !== "undefined" && crypto.randomUUID
+    ? crypto.randomUUID()
+    : Math.random().toString(36).slice(2);
+
+type ModuleDurations = Record<string, number>;
+const EMPTY_DURATIONS: ModuleDurations = {
+  ela: 0,
+  math: 0,
+};
+
+type ShsatDraft = {
+  attemptId: string | null;
+  formId: string | null;
+  section: ShsatSectionKey;
+  current_question_index: number;
+  answers: Record<string, string>;
+  module_durations: ModuleDurations;
+  questionTimings: QuestionTimings;
+  updatedAt: number;
+};
+
+function draftKey(userId: string) {
+  return `shsat-draft-v1:${userId}`;
+}
+
+function readShsatDraft(userId: string): ShsatDraft | null {
+  try {
+    const raw = localStorage.getItem(draftKey(userId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as ShsatDraft;
+    if (!parsed || typeof parsed !== "object") return null;
+    return {
+      attemptId: parsed.attemptId ?? null,
+      formId: parsed.formId ?? null,
+      section: (parsed.section as ShsatSectionKey) || "ela",
+      current_question_index: Number(parsed.current_question_index) || 0,
+      answers: parsed.answers && typeof parsed.answers === "object" ? parsed.answers : {},
+      module_durations: { ...EMPTY_DURATIONS, ...(parsed.module_durations ?? {}) },
+      questionTimings:
+        parsed.questionTimings && typeof parsed.questionTimings === "object"
+          ? parsed.questionTimings
+          : {},
+      updatedAt: Number(parsed.updatedAt) || 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeShsatDraft(
+  userId: string,
+  draft: Omit<ShsatDraft, "updatedAt"> & { updatedAt?: number }
+) {
+  try {
+    const payload: ShsatDraft = { ...draft, updatedAt: draft.updatedAt ?? Date.now() };
+    localStorage.setItem(draftKey(userId), JSON.stringify(payload));
+  } catch (e) {
+    console.error("SHSAT draft write failed:", e);
+  }
+}
+
+function clearShsatDraft(userId: string) {
+  try {
+    localStorage.removeItem(draftKey(userId));
+  } catch {}
+}
+
+function clearShsatTimerKeys() {
+  const sections: ShsatSectionKey[] = ["ela", "math"];
+  const modes: ShsatMode[] = ["practice", "mock"];
+  for (const sec of sections) {
+    localStorage.removeItem(`quiz-end-time-shsat-${sec}`);
+    localStorage.removeItem(`quiz-timer-budget-shsat-${sec}`);
+    localStorage.removeItem(`quiz-timer-paused-shsat-${sec}`);
+    for (const mode of modes) {
+      const id = `shsat-${mode}-${sec}`;
+      localStorage.removeItem(`quiz-end-time-${id}`);
+      localStorage.removeItem(`quiz-timer-budget-${id}`);
+      localStorage.removeItem(`quiz-timer-paused-${id}`);
+    }
+  }
+}
 
 export default function ShsatQuizPage() {
   const router = useRouter();
 
-  const [currentSection, setCurrentSection] = useState<SHSATSectionKey>('ela');
+  const [section, setSection] = useState<ShsatSectionKey>("ela");
   const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [submitted, setSubmitted] = useState(false);
-  const [sectionQuestions, setSectionQuestions] = useState<Record<
-    SHSATSectionKey,
-    SHSATQuestion[]
-  > | null>(null);
+  const [formQuestions, setFormQuestions] = useState<ShsatFormQuestion[]>([]);
+  const [formId, setFormId] = useState<string | null>(null);
+  const [shsatScores, setShsatScores] = useState<ShsatGradeScores | null>(null);
+  const [shsatMode, setShsatMode] = useState<ShsatMode>("mock");
+  const [shsatLevel, setShsatLevel] = useState<ShsatLevel>("grade_8");
+  const [sectionOrder, setSectionOrder] = useState<ShsatSectionKey[]>(FULL_ORDER);
+  const [timerBySection, setTimerBySection] = useState<Record<string, number>>({
+    ...FULL_MOCK_TIMER_SECONDS,
+  });
+  const [topicBreakdown, setTopicBreakdown] = useState<ShsatTopicBreakdown[]>([]);
+  const [practiceFeedback, setPracticeFeedback] = useState<{
+    correct: boolean;
+    correctAnswer: string;
+    explanation: string | null;
+  } | null>(null);
+  const [revealing, setRevealing] = useState(false);
 
   const [transitionModal, setTransitionModal] = useState<{
     fromLabel: string;
     toLabel: string;
-    next: SHSATSectionKey;
+    next: ShsatSectionKey;
   } | null>(null);
   const [unansweredModal, setUnansweredModal] = useState<{
     count: number;
     toLabel: string;
     isFinal: boolean;
   } | null>(null);
+  const [earlySubmitModal, setEarlySubmitModal] = useState<{
+    count: number;
+    examLabel?: string;
+    modeLabel?: string;
+  } | null>(null);
+  const [finalConfirmModal, setFinalConfirmModal] = useState<{
+    examLabel: string;
+    modeLabel: string;
+    unanswered: number;
+  } | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const [restoring, setRestoring] = useState(true);
-  const hasSavedRef = useRef(false);
+  const [locked, setLocked] = useState(false);
+  const attemptIdRef = useRef<string | null>(null);
+  const formIdRef = useRef<string | null>(null);
+  const saveTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const finalizingRef = useRef(false);
+
   const studentInfoRef = useRef<{
     id: string;
     fullName: string;
     email: string;
     gender: string;
   } | null>(null);
-  const sectionStartRef = useRef<Record<SHSATSectionKey, number | null>>({
+
+  const sectionStartRef = useRef<Record<string, number | null>>({
     ela: null,
     math: null,
   });
-  const sectionDurationRef = useRef<SectionDurations>({ ...EMPTY_DURATIONS });
-  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const sectionDurationRef = useRef<ModuleDurations>({ ...EMPTY_DURATIONS });
+  const questionTimingsRef = useRef<QuestionTimings>({});
+  const currentQuestionKeyRef = useRef<string | null>(null);
+  const questionEnteredAtRef = useRef<number | null>(null);
+
+  const sectionRef = useRef(section);
+  const indexRef = useRef(currentQuestionIndex);
+  const answersRef = useRef(answers);
+  sectionRef.current = section;
+  indexRef.current = currentQuestionIndex;
+  answersRef.current = answers;
+
+  const flushCurrentQuestionTime = useCallback(() => {
+    const key = currentQuestionKeyRef.current;
+    const entered = questionEnteredAtRef.current;
+    if (!key || entered == null) return;
+    const elapsed = Math.max(0, Math.round((Date.now() - entered) / 1000));
+    if (elapsed > 0) {
+      questionTimingsRef.current[key] =
+        (questionTimingsRef.current[key] || 0) + elapsed;
+    }
+    questionEnteredAtRef.current = Date.now();
+  }, []);
+
+  const persistDraft = useCallback(() => {
+    const userId = studentInfoRef.current?.id;
+    if (!userId || finalizingRef.current) return;
+    writeShsatDraft(userId, {
+      attemptId: attemptIdRef.current,
+      formId: formIdRef.current,
+      section: sectionRef.current,
+      current_question_index: indexRef.current,
+      answers: answersRef.current,
+      module_durations: sectionDurationRef.current,
+      questionTimings: questionTimingsRef.current,
+    });
+  }, []);
 
   useEffect(() => {
+    let cancelled = false;
+
     const init = async () => {
-      const result = await withTimeout(supabase.auth.getSession());
-      const user = result?.data?.session?.user;
-      if (user) {
-        const { data: profile } = await supabase
-          .from('student_profile')
-          .select('full_name, gender')
-          .eq('id', user.id)
-          .maybeSingle();
-        studentInfoRef.current = {
-          id: user.id,
-          fullName: profile?.full_name || user.email || 'Student',
-          email: user.email ?? '',
-          gender: profile?.gender || 'N/A',
-        };
-        localStorage.setItem('activeStudent', JSON.stringify(studentInfoRef.current));
+      const result = await withTimeout(supabase.auth.getSession(), 8000);
+      const session = result?.data?.session;
+      const user = session?.user;
+      if (!user || !session?.access_token) {
+        if (!cancelled) {
+          toast.error("Please log in to take the SHSAT assessment.");
+          setRestoring(false);
+        }
+        return;
       }
 
-      const existing = loadShsatAttempt();
-      if (existing && existing.status === 'in_progress' && existing.elaIds?.length) {
-        toast.success('Resuming your SHSAT assessment — picking up where you left off.');
-        setSectionQuestions({
-          ela: lookupByIds('ela', existing.elaIds),
-          math: lookupByIds('math', existing.mathIds),
-        });
-        setCurrentSection(existing.section || 'ela');
-        setCurrentQuestionIndex(existing.currentQuestionIndex || 0);
-        setAnswers(existing.answers || {});
-        sectionDurationRef.current = {
-          ...EMPTY_DURATIONS,
-          ...(existing.sectionDurations || {}),
+      const { data: profile } = await supabase
+        .from("student_profile")
+        .select("full_name, gender")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      studentInfoRef.current = {
+        id: user.id,
+        fullName: profile?.full_name || user.email || "Student",
+        email: user.email ?? "",
+        gender: profile?.gender || "N/A",
+      };
+      localStorage.setItem("activeStudent", JSON.stringify(studentInfoRef.current));
+
+      const params = new URLSearchParams(window.location.search);
+      const mode = (params.get("mode") || "mock") as ShsatMode;
+      const fresh = params.get("fresh") === "1";
+      const level = (params.get("level") || "grade_8") as ShsatLevel;
+      const subject = params.get("subject") || "math";
+      const count = Number(params.get("count") || 20);
+      const timed = params.get("timed") !== "0";
+      const scope = params.get("scope") || "full";
+      const startSubject = params.get("startSubject") || "ela";
+      const difficultiesRaw = params.get("difficulties");
+      const difficulties = difficultiesRaw
+        ? difficultiesRaw.split(",").filter(Boolean)
+        : [];
+
+      const startBody: Record<string, unknown> = {
+        fresh,
+        mode: mode === "practice" ? "practice" : "mock",
+        level,
+      };
+      if (mode === "practice") {
+        startBody.practice = {
+          level,
+          subject: subject === "ela" ? "ela" : "math",
+          count,
+          timed,
+          difficulties,
         };
-        sectionStartRef.current = { ela: null, math: null };
-        sectionStartRef.current[existing.section || 'ela'] = Date.now();
       } else {
-        const drawn = drawFullAttempt();
-        setSectionQuestions(drawn);
-        saveShsatAttempt({
-          status: 'in_progress',
-          section: 'ela',
-          currentQuestionIndex: 0,
-          answers: {},
-          elaIds: idsOf(drawn.ela),
-          mathIds: idsOf(drawn.math),
-          sectionDurations: { ...EMPTY_DURATIONS },
-          updatedAt: Date.now(),
-        });
-        sectionStartRef.current = { ela: Date.now(), math: null };
+        startBody.mock = {
+          level,
+          scope: scope === "math" || scope === "ela" ? scope : "full",
+          startSubject: startSubject === "math" ? "math" : "ela",
+        };
+      }
+
+      const res = await fetch("/api/shsat/start", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify(startBody),
+      });
+
+      const payload = await res.json();
+      if (!res.ok) {
+        console.error("SHSAT start failed:", payload);
+        toast.error(payload?.error || "Could not start the SHSAT assessment.");
+        if (!cancelled) setRestoring(false);
+        return;
+      }
+
+      if (cancelled) return;
+
+      if (fresh || params.has("mode")) {
+        router.replace("/quiz/shsat", { scroll: false });
+      }
+
+      attemptIdRef.current = payload.attemptId;
+      formIdRef.current = payload.formId;
+      setFormId(payload.formId);
+      setFormQuestions(payload.questions || []);
+      setShsatMode(payload.mode || mode);
+      setShsatLevel(payload.level || level);
+      setSectionOrder(
+        (payload.sections?.length ? payload.sections : FULL_ORDER) as ShsatSectionKey[]
+      );
+      if (payload.timerSecondsBySection) {
+        setTimerBySection(payload.timerSecondsBySection);
+      }
+
+      const draft = readShsatDraft(user.id);
+      let nextAnswers = (payload.answers || {}) as Record<string, string>;
+      let nextSection = (payload.section || "ela") as ShsatSectionKey;
+      let nextIndex = payload.currentQuestionIndex ?? 0;
+      let nextDurations = {
+        ...EMPTY_DURATIONS,
+        ...(payload.sectionDurations || {}),
+      };
+
+      if (
+        draft &&
+        draft.formId === payload.formId &&
+        Object.keys(draft.answers || {}).length > Object.keys(nextAnswers).length
+      ) {
+        nextAnswers = draft.answers;
+        nextSection = draft.section;
+        nextIndex = draft.current_question_index;
+        nextDurations = { ...EMPTY_DURATIONS, ...draft.module_durations };
+      }
+
+      setAnswers(nextAnswers);
+      setSection(nextSection);
+      setCurrentQuestionIndex(nextIndex);
+      sectionDurationRef.current = nextDurations;
+      answersRef.current = nextAnswers;
+      sectionRef.current = nextSection;
+      indexRef.current = nextIndex;
+
+      if (draft && draft.formId === payload.formId && draft.questionTimings) {
+        questionTimingsRef.current = { ...draft.questionTimings };
+      }
+
+      sectionStartRef.current = { ela: null, math: null };
+      sectionStartRef.current[nextSection] = Date.now();
+
+      await supabase
+        .from("shsat_attempts")
+        .update({
+          active_session_id: SESSION_ID,
+          session_claimed_at: new Date().toISOString(),
+          module: nextSection,
+          current_question_index: nextIndex,
+          answers: nextAnswers,
+          module_durations: nextDurations,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", payload.attemptId);
+
+      writeShsatDraft(user.id, {
+        attemptId: payload.attemptId,
+        formId: payload.formId,
+        section: nextSection,
+        current_question_index: nextIndex,
+        answers: nextAnswers,
+        module_durations: nextDurations,
+        questionTimings: questionTimingsRef.current,
+      });
+
+      if (payload.resumed) {
+        toast.success("Resuming your SHSAT assessment — picking up where you left off.");
       }
 
       setRestoring(false);
     };
+
     init();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const activeQuestions = useMemo(() => {
-    if (!sectionQuestions) return [];
-    return sectionQuestions[currentSection];
-  }, [sectionQuestions, currentSection]);
+  const activeQuestions = useMemo(
+    () => formQuestions.filter((q) => q.section === section),
+    [formQuestions, section]
+  );
 
-  const persist = useCallback(() => {
-    if (!sectionQuestions || submitted) return;
-    saveShsatAttempt({
-      status: 'in_progress',
-      section: currentSection,
-      currentQuestionIndex,
-      answers,
-      elaIds: idsOf(sectionQuestions.ela),
-      mathIds: idsOf(sectionQuestions.math),
-      sectionDurations: { ...sectionDurationRef.current },
-      updatedAt: Date.now(),
-    });
-  }, [sectionQuestions, currentSection, currentQuestionIndex, answers, submitted]);
+  const activeQuestionsForBody = useMemo(
+    () =>
+      activeQuestions.map((q) => {
+        const passage = q.resources.find((r) => r.type === "passage" && r.body);
+        const figure = q.resources.find((r) => r.signed_url);
+        return {
+          ...q,
+          answerKey: q.id,
+          passage: passage?.body || undefined,
+          figureUrl: figure?.signed_url || undefined,
+          figureAlt: figure?.alt_text || undefined,
+          options: q.options.map((o) => o.text),
+          optionIds: q.options.map((o) => o.id),
+          gedLetterOptions: true,
+        };
+      }),
+    [activeQuestions]
+  );
 
   useEffect(() => {
-    if (restoring || submitted || !sectionQuestions) return;
-    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    saveTimerRef.current = setTimeout(persist, 800);
-    return () => {
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-    };
-  }, [persist, restoring, submitted, sectionQuestions]);
+    if (restoring || submitted || locked || !activeQuestions.length) return;
+    const q = activeQuestions[currentQuestionIndex];
+    const nextKey = q?.id ?? null;
 
-  const handleSelect = (question: string, option: string) => {
-    if (answers[question] === option) {
-      const u = { ...answers };
-      delete u[question];
-      setAnswers(u);
-    } else {
-      setAnswers({ ...answers, [question]: option });
+    if (
+      currentQuestionKeyRef.current &&
+      currentQuestionKeyRef.current !== nextKey &&
+      questionEnteredAtRef.current != null
+    ) {
+      const elapsed = Math.max(
+        0,
+        Math.round((Date.now() - questionEnteredAtRef.current) / 1000)
+      );
+      if (elapsed > 0) {
+        questionTimingsRef.current[currentQuestionKeyRef.current] =
+          (questionTimingsRef.current[currentQuestionKeyRef.current] || 0) + elapsed;
+      }
+      persistDraft();
+    }
+
+    currentQuestionKeyRef.current = nextKey;
+    questionEnteredAtRef.current = nextKey ? Date.now() : null;
+  }, [
+    restoring,
+    submitted,
+    locked,
+    activeQuestions,
+    currentQuestionIndex,
+    section,
+    persistDraft,
+  ]);
+
+  const handleSelect = async (questionKey: string, option: string) => {
+    const q =
+      activeQuestions.find((x) => x.id === questionKey) ||
+      formQuestions.find((x) => x.id === questionKey);
+    let letter = option;
+    if (q && !["A", "B", "C", "D"].includes(option)) {
+      const match = q.options.find((o) => o.text === option || `${o.id}. ${o.text}` === option);
+      letter = match?.id || option;
+    }
+
+    const clearing = answersRef.current[questionKey] === letter;
+    setAnswers((prev) => {
+      const next = { ...prev };
+      if (next[questionKey] === letter) delete next[questionKey];
+      else next[questionKey] = letter;
+      answersRef.current = next;
+      const userId = studentInfoRef.current?.id;
+      if (userId) {
+        writeShsatDraft(userId, {
+          attemptId: attemptIdRef.current,
+          formId: formIdRef.current,
+          section: sectionRef.current,
+          current_question_index: indexRef.current,
+          answers: next,
+          module_durations: sectionDurationRef.current,
+          questionTimings: questionTimingsRef.current,
+        });
+      }
+      return next;
+    });
+
+    if (shsatMode !== "practice" || clearing || !attemptIdRef.current) {
+      setPracticeFeedback(null);
+      return;
+    }
+
+    setRevealing(true);
+    try {
+      const result = await withTimeout(supabase.auth.getSession(), 8000);
+      const token = result?.data?.session?.access_token;
+      if (!token) return;
+      const res = await fetch("/api/shsat/reveal", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          attemptId: attemptIdRef.current,
+          questionId: questionKey,
+          selected: letter,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok) {
+        setPracticeFeedback({
+          correct: !!data.correct,
+          correctAnswer: data.correctAnswer,
+          explanation: data.explanation,
+        });
+      }
+    } catch (e) {
+      console.error("SHSAT reveal failed:", e);
+    } finally {
+      setRevealing(false);
     }
   };
+
   const handleNext = () => {
     if (currentQuestionIndex < activeQuestions.length - 1) {
       setCurrentQuestionIndex((p) => p + 1);
@@ -174,53 +520,175 @@ export default function ShsatQuizPage() {
     if (currentQuestionIndex > 0) setCurrentQuestionIndex((p) => p - 1);
   };
 
-  const recordSectionEnd = (key: SHSATSectionKey) => {
+  const handleSkip = () => {
+    setPracticeFeedback(null);
+    if (currentQuestionIndex < activeQuestions.length - 1) {
+      setCurrentQuestionIndex((p) => p + 1);
+      return;
+    }
+    toast("You're on the last question in this section — use Finish Section or Submit Assessment.", {
+      icon: "ℹ️",
+    });
+  };
+
+  const submitModeLabel = () => {
+    if (shsatMode === "practice") return "Practice";
+    return sectionOrder.length > 1 ? "Full Mock" : "Mock";
+  };
+
+  const requestFinalSubmit = (opts?: { skipConfirm?: boolean }) => {
+    const unanswered = formQuestions.filter((q) => !answersRef.current[q.id]).length;
+    if (opts?.skipConfirm) {
+      void finalizeSubmit();
+      return;
+    }
+    setFinalConfirmModal({
+      examLabel: "SHSAT",
+      modeLabel: submitModeLabel(),
+      unanswered,
+    });
+  };
+
+  const handleEarlySubmit = () => {
+    setPracticeFeedback(null);
+    const unanswered = formQuestions.filter((q) => !answersRef.current[q.id]).length;
+    setEarlySubmitModal({
+      count: unanswered,
+      examLabel: "SHSAT",
+      modeLabel: submitModeLabel(),
+    });
+  };
+
+  const confirmEarlySubmit = () => {
+    setEarlySubmitModal(null);
+    void finalizeSubmit();
+  };
+
+  const recordSectionEnd = (key: ShsatSectionKey) => {
     const start = sectionStartRef.current[key];
     if (start) {
-      sectionDurationRef.current[key] += Math.round((Date.now() - start) / 1000);
+      sectionDurationRef.current[key] =
+        (sectionDurationRef.current[key] || 0) + Math.round((Date.now() - start) / 1000);
       sectionStartRef.current[key] = null;
     }
   };
 
-  const proceedToSection = (next: SHSATSectionKey) => {
-    recordSectionEnd(currentSection);
+  const proceedToSection = (next: ShsatSectionKey) => {
+    flushCurrentQuestionTime();
+    recordSectionEnd(section);
     sectionStartRef.current[next] = Date.now();
-    setCurrentSection(next);
+    setSection(next);
     setCurrentQuestionIndex(0);
     setTransitionModal(null);
     setUnansweredModal(null);
   };
 
+  const finalizeSubmit = async () => {
+    if (finalizingRef.current || submitted) return;
+    finalizingRef.current = true;
+    setSubmitting(true);
+    flushCurrentQuestionTime();
+    recordSectionEnd(section);
+    setTransitionModal(null);
+    setUnansweredModal(null);
+    setEarlySubmitModal(null);
+    setFinalConfirmModal(null);
+
+    try {
+      await liveEndRef.current?.();
+    } catch (e) {
+      console.error("SHSAT live session end error:", e);
+    }
+
+    const result = await withTimeout(supabase.auth.getSession(), 8000);
+    const token = result?.data?.session?.access_token;
+    if (!token || !attemptIdRef.current) {
+      toast.error("Could not submit — missing session.");
+      finalizingRef.current = false;
+      setSubmitting(false);
+      return;
+    }
+
+    const timingPayload = buildShsatTimingPayload(
+      formQuestions.map((q) => ({ id: q.id, section: q.section })),
+      questionTimingsRef.current
+    );
+
+    const res = await fetch("/api/shsat/grade", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        attemptId: attemptIdRef.current,
+        answers: answersRef.current,
+        sectionDurations: sectionDurationRef.current,
+        questionTimings: timingPayload.questionTimings,
+        avgSecondsPerQuestion: timingPayload.avgSecondsPerQuestion,
+        profile: studentInfoRef.current
+          ? {
+              fullName: studentInfoRef.current.fullName,
+              email: studentInfoRef.current.email,
+              gender: studentInfoRef.current.gender,
+            }
+          : undefined,
+      }),
+    });
+
+    const payload = await res.json();
+    if (!res.ok) {
+      console.error("SHSAT grade failed:", payload);
+      toast.error(payload?.error || "Could not grade your assessment.");
+      finalizingRef.current = false;
+      setSubmitting(false);
+      return;
+    }
+
+    setShsatScores(payload.scores);
+    setTopicBreakdown(payload.topicBreakdown || []);
+    setSubmitted(true);
+    setSubmitting(false);
+    const userId = studentInfoRef.current?.id;
+    if (userId) clearShsatDraft(userId);
+    clearShsatTimerKeys();
+    toast.success("Result saved ✓");
+  };
+
+  const nextSectionInOrder = () => {
+    const order = sectionOrder.length ? sectionOrder : FULL_ORDER;
+    const nextIndex = order.indexOf(section) + 1;
+    return order[nextIndex] as ShsatSectionKey | undefined;
+  };
+
   const handleSectionSubmit = () => {
-    const unanswered = activeQuestions.filter((q) => !answers[q.question]).length;
-    const nextIndex = SECTION_ORDER.indexOf(currentSection) + 1;
-    const next = SECTION_ORDER[nextIndex];
+    const unanswered = activeQuestions.filter((q) => !answers[q.id]).length;
+    const next = nextSectionInOrder();
 
     if (unanswered > 0) {
       setUnansweredModal({
         count: unanswered,
-        toLabel: next ? SECTION_TITLE[next] : '',
+        toLabel: next ? SECTION_LABELS[next] : "",
         isFinal: !next,
       });
       return;
     }
     if (next) {
       setTransitionModal({
-        fromLabel: SECTION_TITLE[currentSection],
-        toLabel: SECTION_TITLE[next],
+        fromLabel: SECTION_LABELS[section],
+        toLabel: SECTION_LABELS[next],
         next,
       });
     } else {
-      finalizeSubmit();
+      requestFinalSubmit();
     }
   };
 
   const confirmUnanswered = () => {
-    const nextIndex = SECTION_ORDER.indexOf(currentSection) + 1;
-    const next = SECTION_ORDER[nextIndex];
+    const next = nextSectionInOrder();
     setUnansweredModal(null);
     if (next) proceedToSection(next);
-    else finalizeSubmit();
+    else requestFinalSubmit();
   };
 
   const confirmTransition = () => {
@@ -228,153 +696,150 @@ export default function ShsatQuizPage() {
   };
 
   const handleTimeUp = () => {
-    const nextIndex = SECTION_ORDER.indexOf(currentSection) + 1;
-    const next = SECTION_ORDER[nextIndex];
+    const next = nextSectionInOrder();
     if (next) proceedToSection(next);
-    else finalizeSubmit();
+    else requestFinalSubmit({ skipConfirm: true });
   };
 
-  const saveToLeaderboard = async (durations: SectionDurations) => {
-    if (hasSavedRef.current || !sectionQuestions) return;
-    hasSavedRef.current = true;
+  const flushAttempt = useCallback(
+    async (opts?: { ignoreSession?: boolean }) => {
+      persistDraft();
+      if (!attemptIdRef.current) return;
 
-    let student = studentInfoRef.current;
-    if (!student) {
-      const saved = localStorage.getItem('activeStudent');
-      if (saved) {
-        try {
-          student = JSON.parse(saved);
-        } catch {
-          /* ignore */
-        }
+      const payload = {
+        module: sectionRef.current,
+        current_question_index: indexRef.current,
+        answers: answersRef.current,
+        module_durations: sectionDurationRef.current,
+        updated_at: new Date().toISOString(),
+      };
+
+      const { data: owner, error } = await supabase
+        .from("shsat_attempts")
+        .select("active_session_id, status")
+        .eq("id", attemptIdRef.current)
+        .single();
+
+      if (error) {
+        console.error("SHSAT ownership check failed:", error);
+        return;
       }
-    }
-    if (!student) {
-      const result = await withTimeout(supabase.auth.getSession());
-      const user = result?.data?.session?.user;
-      if (user) {
-        const { data: profile } = await supabase
-          .from('student_profile')
-          .select('full_name, gender')
-          .eq('id', user.id)
-          .maybeSingle();
-        student = {
-          id: user.id,
-          fullName: profile?.full_name || user.email || 'Student',
-          email: user.email ?? '',
-          gender: profile?.gender || 'N/A',
-        };
+      if (owner.status !== "in_progress") return;
+
+      if (
+        !opts?.ignoreSession &&
+        owner.active_session_id &&
+        owner.active_session_id !== SESSION_ID
+      ) {
+        setLocked(true);
+        toast.error(
+          "This SHSAT assessment is open in another tab. Continue there — your answers are saving from that tab.",
+          { id: "shsat-tab-conflict", duration: 8000 }
+        );
+        return;
       }
-    }
-    if (!student) {
-      toast.error("You're not logged in — this result will NOT be saved!", {
-        duration: 8000,
-      });
-      hasSavedRef.current = false;
-      return;
-    }
 
-    const allQuestions = [...sectionQuestions.ela, ...sectionQuestions.math];
-    const elaScore = calculateArrayScore(sectionQuestions.ela, answers);
-    const mathScore = calculateArrayScore(sectionQuestions.math, answers);
-    const overall = calculateArrayScore(allQuestions, answers);
-    const totalTime = durations.ela + durations.math;
+      const { error: saveErr } = await supabase
+        .from("shsat_attempts")
+        .update({
+          ...payload,
+          active_session_id: SESSION_ID,
+          session_claimed_at: new Date().toISOString(),
+        })
+        .eq("id", attemptIdRef.current);
 
-    const { error } = await supabase.from('leaderboard').insert([
-      {
-        full_name: student.fullName,
-        email: student.email,
-        grade: 'SHSAT',
-        math_score: Number(mathScore),
-        ela_score: Number(elaScore),
-        science_score: 0,
-        overall_score: Number(overall),
-        total_time: totalTime,
-        math_duration: durations.math,
-        ela_duration: durations.ela,
-        science_duration: null,
-        test_type: 'shsat',
-        gender: student.gender,
-        created_at: new Date().toISOString(),
-      },
-    ]);
+      if (saveErr) {
+        console.error("SHSAT autosave failed:", saveErr);
+        toast.error(
+          "Could not save progress to the server. Your answers are kept on this device.",
+          { id: "shsat-autosave-fail" }
+        );
+      }
+    },
+    [persistDraft]
+  );
 
-    if (error) {
-      console.error('SHSAT leaderboard save error:', error);
-      hasSavedRef.current = false;
-      toast.error('Could not save your result. Please contact SmartMathz.');
-      return;
-    }
+  useEffect(() => {
+    if (restoring || submitted || locked) return;
+    persistDraft();
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = setTimeout(() => {
+      void flushAttempt();
+    }, 400);
+    return () => {
+      if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    };
+  }, [
+    section,
+    currentQuestionIndex,
+    answers,
+    restoring,
+    submitted,
+    locked,
+    flushAttempt,
+    persistDraft,
+  ]);
 
-    toast.success('Result saved ✓');
-
-    const { error: subError } = await supabase.from('test_submissions').insert([
-      {
-        user_id: student.id,
-        full_name: student.fullName,
-        email: student.email,
-        grade: 'SHSAT',
-        test_type: 'shsat',
-        questions: allQuestions,
-        answers,
-        math_score: Number(mathScore),
-        ela_score: Number(elaScore),
-        science_score: null,
-        overall_score: Number(overall),
-        durations: {
-          totalDuration: totalTime,
-          mathDuration: durations.math,
-          elaDuration: durations.ela,
-        },
-      },
-    ]);
-    if (subError) console.error('SHSAT test sheet save error:', subError);
-  };
+  useEffect(() => {
+    const onLeave = () => {
+      if (restoring || submitted || finalizingRef.current) return;
+      flushCurrentQuestionTime();
+      persistDraft();
+      if (!attemptIdRef.current) return;
+      void flushAttempt({ ignoreSession: true });
+    };
+    window.addEventListener("pagehide", onLeave);
+    window.addEventListener("beforeunload", onLeave);
+    return () => {
+      window.removeEventListener("pagehide", onLeave);
+      window.removeEventListener("beforeunload", onLeave);
+    };
+  }, [flushAttempt, flushCurrentQuestionTime, persistDraft, restoring, submitted]);
 
   const [timerResumeFrom, setTimerResumeFrom] = useState<number | null>(null);
   const [timerResumeToken, setTimerResumeToken] = useState<number | null>(null);
   const liveEndRef = useRef<(() => Promise<void>) | null>(null);
 
-  const finalizeSubmit = () => {
-    recordSectionEnd(currentSection);
-    setTransitionModal(null);
-    setUnansweredModal(null);
-    setSubmitted(true);
-    clearShsatAttempt();
-    void liveEndRef.current?.();
-    setTimeout(() => {
-      saveToLeaderboard({ ...sectionDurationRef.current });
-    }, 100);
-  };
-
   const handleGoHome = () => {
-    localStorage.removeItem('activeStudent');
-    clearShsatAttempt();
-    router.push('/');
+    localStorage.removeItem("activeStudent");
+    router.push("/");
   };
 
   const handleReview = () => {
-    router.push('/quiz/shsat/review');
+    router.push("/quiz/shsat/review");
   };
 
-  const elapsedForLive = sectionDurationRef.current[currentSection] ?? 0;
-  const timerDurationForLive = Math.max(
-    30,
-    SECTION_TIME[currentSection] - elapsedForLive
-  );
-  const answeredForLive = Object.keys(answers).filter((k) =>
-    activeQuestions.find((q) => q.question === k)
+  const answeredCount = Object.keys(answers).filter((k) =>
+    formQuestions.some((q) => q.id === k)
   ).length;
 
+  const sectionBudget = timerBySection[section] ?? 0;
+  const shsatTimerDuration =
+    sectionBudget <= 0
+      ? 24 * 60 * 60
+      : Math.max(30, sectionBudget - (sectionDurationRef.current[section] ?? 0));
+  const answeredForLive = Object.keys(answers).filter((k) =>
+    activeQuestions.some((q) => q.id === k)
+  ).length;
+
+  const sectionLabel = SECTION_LABELS[section] || section;
+  const isFullMock = shsatMode === "mock" && sectionOrder.length > 1;
+  const liveLabel =
+    shsatMode === "practice"
+      ? `SHSAT Practice · ${sectionLabel}`
+      : isFullMock
+        ? `SHSAT Full Mock · ${sectionLabel}`
+        : `SHSAT Mock · ${sectionLabel}`;
+
   const live = useLiveEvaluation({
-    enabled: !restoring && !submitted && !!sectionQuestions,
-    assessmentType: 'shsat',
-    assessmentLabel: 'SHSAT Readiness Diagnostic',
-    grade: 'shsat',
-    section: currentSection,
-    testId: 'shsat',
-    totalQuestions: activeQuestions.length || 50,
-    timerTotalSeconds: timerDurationForLive,
+    enabled: !restoring && !locked && !submitted && formQuestions.length > 0,
+    assessmentType: "shsat",
+    assessmentLabel: liveLabel,
+    grade: "shsat",
+    section,
+    testId: `shsat-${shsatMode}`,
+    totalQuestions: activeQuestions.length,
+    timerTotalSeconds: shsatTimerDuration,
     questionsAttempted: answeredForLive,
     currentQuestionIndex,
     answersCount: Object.keys(answers).length,
@@ -386,120 +851,308 @@ export default function ShsatQuizPage() {
   });
   liveEndRef.current = live.endSession;
 
-  if (restoring || !sectionQuestions) {
+  const bodyAnswers = useMemo(() => {
+    const mapped: Record<string, string> = {};
+    for (const q of activeQuestions) {
+      const letter = answers[q.id];
+      if (!letter) continue;
+      const opt = q.options.find((o) => o.id === letter);
+      mapped[q.id] = opt?.text ?? letter;
+    }
+    return mapped;
+  }, [answers, activeQuestions]);
+
+  if (restoring) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="flex flex-col items-center gap-3">
           <div className="w-8 h-8 border-4 border-[#7FB509] border-t-transparent rounded-full animate-spin" />
-          <p className="text-sm text-gray-500">Preparing your SHSAT assessment...</p>
+          <p className="text-sm text-gray-500">Loading your assessment...</p>
         </div>
       </div>
     );
   }
 
-  if (submitted) {
-    const elaQs = sectionQuestions.ela;
-    const mathQs = sectionQuestions.math;
-    const overallScore = calculateArrayScore([...elaQs, ...mathQs], answers);
-    const answeredCount = Object.keys(answers).filter((k) =>
-      [...elaQs, ...mathQs].find((q) => q.question === k)
-    ).length;
-
-    const skillQuestions = annotateShsatQuestionsForSkills(
-      [...elaQs, ...mathQs],
-      elaQs
-    );
-
+  if (locked) {
     return (
-      <ResultsScreen
-        isGrade9Or10={true}
-        isSat={false}
-        satReadingScore={Number(calculateArrayScore(elaQs, answers))}
-        satMathScore={Number(calculateArrayScore(mathQs, answers))}
-        satCorrectCount={[...elaQs, ...mathQs].filter(
-          (q) => answers[q.question] === q.correctAnswer
-        ).length}
-        calculateSectionScore={() => null}
-        calculateScore={() => ({ combined: overallScore })}
-        totalQuestions={elaQs.length + mathQs.length}
-        answeredCount={answeredCount}
-        onGoHome={handleGoHome}
-        onReview={handleReview}
-        gradeLabel="SHSAT Readiness Diagnostic"
-        studentName={studentInfoRef.current?.fullName}
-        quizQuestions={skillQuestions}
-        answers={answers}
-      />
+      <div className="min-h-screen flex items-center justify-center p-6">
+        <div className="bg-white rounded-3xl shadow-sm border border-gray-100 p-8 max-w-md w-full text-center">
+          <h2 className="text-lg font-bold text-gray-900 mb-2">Open in another tab</h2>
+          <p className="text-sm text-gray-500 mb-6">
+            This SHSAT assessment is currently open in a different tab or window. Please continue
+            there.
+          </p>
+          <button
+            onClick={() => window.location.reload()}
+            className="w-full py-3 bg-[#7FB509] hover:bg-[#6a9a07] text-white font-bold text-sm rounded-xl cursor-pointer transition-colors"
+          >
+            I&apos;ve closed the other tab — try again
+          </button>
+        </div>
+      </div>
     );
   }
 
-  const timerDuration = timerDurationForLive;
+  if (!formQuestions.length && !submitted) {
+    return (
+      <div className="min-h-screen flex items-center justify-center p-6">
+        <div className="text-center max-w-md">
+          <p className="text-red-600 font-semibold mb-2">SHSAT question bank not ready</p>
+          <p className="text-sm text-gray-500 mb-4">
+            Apply <code className="text-xs">supabase/shsat_question_bank.sql</code> and run{" "}
+            <code className="text-xs">npm run shsat:import</code>, then retry.
+          </p>
+          <button
+            onClick={() => router.push("/")}
+            className="px-6 py-2.5 bg-[#7FB509] text-white rounded-full font-bold text-sm"
+          >
+            Back to Home
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <QuizBody
-      testid="shsat"
-      stateParam={undefined}
-      gradeParam="shsat"
-      normalizedGrade="shsat"
-      isSATQuiz={false}
-      isGrade9Or10={true}
-      includeScience={false}
-      isSat={false}
-      isPsat={false}
-      isGed={false}
-      quizSection={currentSection}
-      satSection="reading"
-      isSatReading={false}
-      activeQuestions={activeQuestions}
-      currentQuestionIndex={currentQuestionIndex}
-      setCurrentQuestionIndex={setCurrentQuestionIndex}
-      answers={answers}
-      timerDuration={timerDuration}
-      timerIdentifier={`shsat-${currentSection}-90m`}
-      onTimeUp={handleTimeUp}
-      timerPaused={live.timerFrozen}
-      onTimerRemainingChange={live.setRemaining}
-      timerResumeFromSeconds={timerResumeFrom}
-      timerResumeToken={timerResumeToken}
-      livePauseStatus={
-        live.status === 'active' ||
-        live.status === 'pause_requested' ||
-        live.status === 'paused'
-          ? live.status
-          : null
-      }
-      onRequestPause={() => live.requestPause()}
-      onCancelPauseRequest={() => live.cancelPauseRequest()}
-      onSelect={handleSelect}
-      onNext={handleNext}
-      onPrev={handlePrev}
-      onSubmit={handleSectionSubmit}
-      unansweredCount={0}
-      showConfirmModal={false}
-      showConfirmElaModal={false}
-      showConfirmSubmissionModal={false}
-      showGradeModal={false}
-      showScienceModal={false}
-      showSatModal={false}
-      onCancelConfirm={() => {}}
-      onConfirmMathSubmit={() => {}}
-      onCancelElaConfirm={() => {}}
-      onConfirmElaSubmit={() => {}}
-      onCancelSubmission={() => {}}
-      onConfirmFinalSubmit={() => {}}
-      onSkipEla={() => {}}
-      onTakeEla={() => {}}
-      onTakeScience={() => {}}
-      onContinueMath={() => {}}
-      gedTransitionModal={
-        transitionModal
-          ? { fromLabel: transitionModal.fromLabel, toLabel: transitionModal.toLabel }
-          : null
-      }
-      onGedTransitionContinue={confirmTransition}
-      gedUnansweredModal={unansweredModal}
-      onGedUnansweredCancel={() => setUnansweredModal(null)}
-      onGedUnansweredConfirm={confirmUnanswered}
-    />
+    <div>
+      {!submitted ? (
+        <>
+          {shsatMode === "practice" && (practiceFeedback || revealing) && (
+            <div
+              className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/45 backdrop-blur-sm"
+              onClick={() => {
+                if (!revealing) setPracticeFeedback(null);
+              }}
+            >
+              <div
+                className="bg-white w-full max-w-md rounded-3xl shadow-2xl overflow-hidden"
+                onClick={(e) => e.stopPropagation()}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="shsat-practice-feedback-title"
+              >
+                {revealing ? (
+                  <div className="px-6 py-10 text-center">
+                    <div className="w-8 h-8 border-4 border-[#7FB509] border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+                    <p className="text-sm text-gray-500 font-medium">Checking your answer…</p>
+                  </div>
+                ) : practiceFeedback ? (
+                  <>
+                    <div
+                      className={`px-6 pt-6 pb-4 ${
+                        practiceFeedback.correct ? "bg-emerald-50" : "bg-rose-50"
+                      }`}
+                    >
+                      <div className="flex items-start gap-3">
+                        <div
+                          className={`w-11 h-11 rounded-2xl flex items-center justify-center text-xl font-bold text-white flex-shrink-0 ${
+                            practiceFeedback.correct ? "bg-emerald-500" : "bg-rose-500"
+                          }`}
+                        >
+                          {practiceFeedback.correct ? "✓" : "✗"}
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-bold uppercase tracking-widest text-gray-400 mb-0.5">
+                            Practice feedback
+                          </p>
+                          <h2
+                            id="shsat-practice-feedback-title"
+                            className={`text-xl font-extrabold ${
+                              practiceFeedback.correct ? "text-emerald-800" : "text-rose-700"
+                            }`}
+                          >
+                            {practiceFeedback.correct ? "Correct!" : "Incorrect"}
+                          </h2>
+                          {!practiceFeedback.correct && (
+                            <p className="text-sm font-semibold text-rose-700/90 mt-1">
+                              Correct answer:{" "}
+                              <span className="font-extrabold">{practiceFeedback.correctAnswer}</span>
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="px-6 py-5">
+                      {practiceFeedback.explanation ? (
+                        <div className="rounded-2xl bg-[#f7faf5] border border-[#eef2ea] px-4 py-3">
+                          <p className="text-[10px] font-bold uppercase tracking-widest text-gray-400 mb-1.5">
+                            Explanation
+                          </p>
+                          <p className="text-sm leading-relaxed text-gray-700">
+                            {practiceFeedback.explanation}
+                          </p>
+                        </div>
+                      ) : (
+                        <p className="text-sm text-gray-500">
+                          {practiceFeedback.correct
+                            ? "Nice work — keep going."
+                            : "Review the correct option, then continue practicing."}
+                        </p>
+                      )}
+
+                      <div className="mt-5 flex gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setPracticeFeedback(null)}
+                          className="flex-1 py-3 text-sm font-bold border border-gray-200 text-gray-600 rounded-xl hover:bg-gray-50 cursor-pointer transition-colors"
+                        >
+                          Keep reviewing
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPracticeFeedback(null);
+                            if (currentQuestionIndex < activeQuestions.length - 1) {
+                              handleNext();
+                            }
+                          }}
+                          className="flex-1 py-3 text-sm font-bold bg-[#7FB509] hover:bg-[#6a9a07] text-white rounded-xl cursor-pointer transition-colors"
+                        >
+                          {currentQuestionIndex < activeQuestions.length - 1
+                            ? "Next question →"
+                            : "Got it"}
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                ) : null}
+              </div>
+            </div>
+          )}
+          <QuizBody
+            testid="shsat"
+            stateParam={undefined}
+            gradeParam="shsat"
+            normalizedGrade="shsat"
+            isSATQuiz={false}
+            isGrade9Or10={false}
+            isSat={false}
+            isShsat={true}
+            quizSection={section as any}
+            satSection="reading"
+            isSatReading={false}
+            activeQuestions={activeQuestionsForBody}
+            currentQuestionIndex={currentQuestionIndex}
+            setCurrentQuestionIndex={(i) => {
+              setPracticeFeedback(null);
+              setCurrentQuestionIndex(i);
+            }}
+            answers={bodyAnswers}
+            timerDuration={shsatTimerDuration}
+            timerIdentifier={`shsat-${shsatMode}-${section}`}
+            onTimeUp={handleTimeUp}
+            timerPaused={live.timerFrozen}
+            onTimerRemainingChange={live.setRemaining}
+            timerResumeFromSeconds={timerResumeFrom}
+            timerResumeToken={timerResumeToken}
+            livePauseStatus={
+              live.status === "active" ||
+              live.status === "pause_requested" ||
+              live.status === "paused"
+                ? live.status
+                : null
+            }
+            onRequestPause={() => live.requestPause()}
+            onCancelPauseRequest={() => live.cancelPauseRequest()}
+            onSelect={(qKey, option) => {
+              const q = activeQuestionsForBody.find(
+                (x) => x.question === qKey || x.id === qKey || x.answerKey === qKey
+              );
+              void handleSelect(q?.id || qKey, option);
+            }}
+            onNext={() => {
+              setPracticeFeedback(null);
+              handleNext();
+            }}
+            onPrev={() => {
+              setPracticeFeedback(null);
+              handlePrev();
+            }}
+            onSkip={handleSkip}
+            onEarlySubmit={handleEarlySubmit}
+            onSubmit={handleSectionSubmit}
+            unansweredCount={0}
+            showConfirmModal={false}
+            showConfirmElaModal={false}
+            showConfirmSubmissionModal={false}
+            showGradeModal={false}
+            showScienceModal={false}
+            showSatModal={false}
+            onCancelConfirm={() => {}}
+            onConfirmMathSubmit={() => {}}
+            onCancelElaConfirm={() => {}}
+            onConfirmElaSubmit={() => {}}
+            onCancelSubmission={() => {}}
+            onConfirmFinalSubmit={() => {}}
+            onSkipEla={() => {}}
+            onTakeEla={() => {}}
+            onTakeScience={() => {}}
+            onContinueMath={() => {}}
+            gedTransitionModal={
+              transitionModal
+                ? { fromLabel: transitionModal.fromLabel, toLabel: transitionModal.toLabel }
+                : null
+            }
+            onGedTransitionContinue={confirmTransition}
+            gedUnansweredModal={unansweredModal}
+            onGedUnansweredCancel={() => setUnansweredModal(null)}
+            onGedUnansweredConfirm={confirmUnanswered}
+            gedEarlySubmitModal={earlySubmitModal}
+            onGedEarlySubmitCancel={() => setEarlySubmitModal(null)}
+            onGedEarlySubmitConfirm={confirmEarlySubmit}
+            finalSubmitConfirmModal={finalConfirmModal}
+            onFinalSubmitCancel={() => setFinalConfirmModal(null)}
+            onFinalSubmitConfirm={() => {
+              setFinalConfirmModal(null);
+              void finalizeSubmit();
+            }}
+            submittingOverlay={
+              submitting
+                ? { examLabel: "SHSAT", modeLabel: submitModeLabel() }
+                : null
+            }
+          />
+        </>
+      ) : (
+        <ResultsScreen
+          isGrade9Or10={false}
+          isSat={false}
+          isGed={true}
+          examLabel="SHSAT"
+          gedMode={shsatMode === "practice" ? "practice" : "mock"}
+          gedScores={{
+            math: String(shsatScores?.math ?? "0"),
+            rla: String(shsatScores?.ela ?? "0"),
+            science: "0",
+            social: "0",
+            overall: String(shsatScores?.overall ?? "0"),
+          }}
+          gedSectionLabels={{
+            math: "Mathematics",
+            rla: "English Language Arts",
+          }}
+          gedCardKeys={["math", "rla"]}
+          gedSectionKeys={{ math: "math", rla: "ela" }}
+          gedResultsEyebrow={
+            shsatMode === "practice"
+              ? "Practice results"
+              : sectionOrder.length > 1
+                ? "Full Mock SHSAT results"
+                : "Mock SHSAT results"
+          }
+          resultsSubtitle="Here's how you did across each SHSAT section"
+          gedTopicBreakdown={topicBreakdown}
+          calculateSectionScore={() => null}
+          calculateScore={() => ({
+            combined: shsatScores?.overall || "0.00",
+          })}
+          totalQuestions={formQuestions.length || 100}
+          answeredCount={answeredCount}
+          onGoHome={handleGoHome}
+          onReview={handleReview}
+        />
+      )}
+    </div>
   );
 }

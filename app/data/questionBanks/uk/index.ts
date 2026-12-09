@@ -1,6 +1,6 @@
 /**
  * UK Year 1–11 question banks (Math / ELA / Science).
- * Source: UK QUESTION BANK/question_bank.json (Years 6 & 7 currently).
+ * Source: UK QUESTION BANK/question_bank.json (Years 1–11; built by _build_bank_from_pdfs.mjs).
  * Assessment draws 10 random questions per subject via generateUkGradeAssessment.
  */
 import type { BankQuestion, Difficulty } from '@/app/utils/gradeAssessmentGenerator';
@@ -62,8 +62,8 @@ const DIFFICULTY_MAP: Record<string, Difficulty> = {
   hard: 'hard',
 };
 
-/** Years with enough questions (≥10) in Math, ELA, and Science. */
-const UK_YEARS_WITH_BANKS = new Set<UkYear>([6, 7]);
+/** Minimum questions per subject before a UK year is offered. */
+const UK_MIN_QUESTIONS_PER_SUBJECT = 10;
 
 function escapeHtml(s: string): string {
   return s
@@ -108,10 +108,11 @@ function formatUkPassage(stimulus: UkRawStimulus | null | undefined): string | u
   }
   if (Array.isArray(stimulus.text)) {
     for (const para of stimulus.text) {
-      if (para?.trim()) parts.push(`<p>${escapeHtml(para)}</p>`);
+      // pre-line keeps the line breaks of poems / play extracts ("\n" inside a paragraph)
+      if (para?.trim()) parts.push(`<p style="white-space:pre-line">${escapeHtml(para)}</p>`);
     }
   } else if (typeof stimulus.text === 'string' && stimulus.text.trim()) {
-    parts.push(`<p>${escapeHtml(stimulus.text)}</p>`);
+    parts.push(`<p style="white-space:pre-line">${escapeHtml(stimulus.text)}</p>`);
   }
   if (stimulus.table?.length) {
     parts.push(tableToHtml(stimulus.table));
@@ -190,15 +191,23 @@ function bankFor(year: UkYear, subject: UkSubjectKey): BankQuestion[] {
   );
 }
 
+function yearHasFullBank(year: UkYear): boolean {
+  return (
+    bankFor(year, 'math').length >= UK_MIN_QUESTIONS_PER_SUBJECT &&
+    bankFor(year, 'ela').length >= UK_MIN_QUESTIONS_PER_SUBJECT &&
+    bankFor(year, 'science').length >= UK_MIN_QUESTIONS_PER_SUBJECT
+  );
+}
+
+/** UK years whose bank has ≥10 questions in Math, ELA, and Science (derived from question_bank.json). */
+export function getUkYearsWithBanks(): UkYear[] {
+  return UK_YEARS.filter(yearHasFullBank);
+}
+
 /** True when a UK year has ≥10 questions in Math, ELA, and Science. */
 export function hasUkBanksReady(gradeParam: string | null | undefined): boolean {
   const year = parseUkYear(gradeParam);
-  if (year === null || !UK_YEARS_WITH_BANKS.has(year)) return false;
-  return (
-    bankFor(year, 'math').length >= 10 &&
-    bankFor(year, 'ela').length >= 10 &&
-    bankFor(year, 'science').length >= 10
-  );
+  return year !== null && yearHasFullBank(year);
 }
 
 export async function getUkMathBank(year: UkYear): Promise<BankQuestion[]> {

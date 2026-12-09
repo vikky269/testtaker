@@ -1,3 +1,12 @@
+export type AssessmentCategoryId =
+  | "all"
+  | "state"
+  | "college"
+  | "specialized"
+  | "hse"
+  | "ap"
+  | "diagnostics";
+
 export interface QuizCardProps {
   id: string;
   imageSrc: string;
@@ -8,7 +17,23 @@ export interface QuizCardProps {
   time: string;
   questions: number;
   onStart: () => void;
+  /** Home category filter bucket */
+  filterCategory: AssessmentCategoryId;
+  /** When true, card shows Coming soon instead of Start Quiz */
+  comingSoon?: boolean;
+  /** Button label override (e.g. Choose test) */
+  ctaLabel?: string;
 }
+
+export const ASSESSMENT_CATEGORIES: { id: AssessmentCategoryId; label: string }[] = [
+  { id: "all", label: "All tests" },
+  { id: "state", label: "State Assessments" },
+  { id: "college", label: "College Admissions" },
+  { id: "specialized", label: "Specialized School Admissions" },
+  { id: "hse", label: "High School Equivalency" },
+  { id: "ap", label: "Advanced Placement" },
+  { id: "diagnostics", label: "Academic Diagnostics" },
+];
 
 export const quizData: QuizCardProps[] = [
   {
@@ -21,6 +46,7 @@ export const quizData: QuizCardProps[] = [
       "Practice or timed Mock by level. Full Mock mirrors official scored sections (Elementary 88 Q · Middle/Upper 150 Q) plus an unscored writing sample.",
     time: "up to ~2h 40m",
     questions: 150,
+    filterCategory: "specialized",
     onStart: () => console.log("Started SSAT"),
   },
   {
@@ -33,18 +59,20 @@ export const quizData: QuizCardProps[] = [
       "Practice or timed Mock by level. Full Mock mirrors digital PSAT: 98 MCQs across R&W and Math modules (2h 14m).",
     time: "up to 2h 14m",
     questions: 98,
+    filterCategory: "college",
     onStart: () => console.log("Started PSAT"),
   },
   {
     id: "shsat",
     imageSrc: "/imtwo.png",
     title: "SHSAT",
-    level: "",
+    level: "Grade 8 / 9",
     category: "ELA & Math",
     description:
-      "NYC Specialized High School Admissions Test readiness — ELA then Math, drawn from a larger pool.",
-    time: "75 min",
+      "NYC Specialized High School Admissions Test — practice or Full Mock (50 ELA + 50 Math, 90 min each).",
+    time: "180 min",
     questions: 100,
+    filterCategory: "specialized",
     onStart: () => console.log("Started SHSAT"),
   },
   {
@@ -57,6 +85,7 @@ export const quizData: QuizCardProps[] = [
       "SAT readiness diagnostic — Reading & Writing plus Math in two timed sections with a readiness band on finish.",
     time: "45 min",
     questions: 20,
+    filterCategory: "college",
     onStart: () => console.log("Started SAT"),
   },
   {
@@ -69,31 +98,37 @@ export const quizData: QuizCardProps[] = [
       "Diagnostic, Practice, or Mock GED (MCQ). Cover Math, RLA, Science, and Social Studies with official-style timing on mocks.",
     time: "up to ~3 hrs",
     questions: 80,
+    filterCategory: "hse",
     onStart: () => console.log("Started GED"),
   },
   {
-    id: "state-test",
+    id: "state-assessments",
     imageSrc: "/image.png",
-    title: "STATE TEST",
-    level: "",
-    category: "Maths",
+    title: "State Assessments",
+    level: "NY · NJ · MD",
+    category: "Grades 3–8 & High School",
     description:
-      "State-level practice by state and grade — quick timed sets for classroom and at-home prep.",
-    time: "20 min",
-    questions: 20,
-    onStart: () => console.log("Started Math Basics"),
+      "Practice by grade, course or graduation exam. Find New York Regents, New Jersey NJGPA and Maryland assessments.",
+    time: "Time varies",
+    questions: 0,
+    filterCategory: "state",
+    ctaLabel: "Choose test",
+    onStart: () => console.log("Opened State Assessments"),
   },
   {
-    id: "njgpa",
+    id: "ap-coming-soon",
     imageSrc: "/imseven.png",
-    title: "NJGPA",
-    level: "Grade 8",
-    category: "Algebra",
+    title: "Advanced Placement",
+    level: "AP courses",
+    category: "Coming soon",
     description:
-      "New Jersey Graduation Proficiency Assessment style Algebra practice for Grade 8.",
-    time: "40 min",
-    questions: 20,
-    onStart: () => console.log("Started Algebra Intro"),
+      "AP practice banks are being prepared. Check back once published courses are available.",
+    time: "—",
+    questions: 0,
+    filterCategory: "ap",
+    comingSoon: true,
+    ctaLabel: "Coming soon",
+    onStart: () => {},
   },
   {
     id: "quiz-assessment",
@@ -105,6 +140,7 @@ export const quizData: QuizCardProps[] = [
       "Grade-by-grade US quiz — Maths, then ELA, then Science where available, with a skill summary at the end.",
     time: "30 min",
     questions: 30,
+    filterCategory: "diagnostics",
     onStart: () => console.log("Started US Quiz Assessment"),
   },
   {
@@ -117,6 +153,7 @@ export const quizData: QuizCardProps[] = [
       "UK year-group assessment in the same Maths → ELA → Science flow as the US quizzes.",
     time: "30 min",
     questions: 30,
+    filterCategory: "diagnostics",
     onStart: () => console.log("Started UK Quiz Assessment"),
   },
 ];

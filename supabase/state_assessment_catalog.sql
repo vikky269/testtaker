@@ -1,0 +1,112 @@
+-- SmartMathz State Assessments catalog (66 planned banks, 2026-27)
+-- Seed metadata only. Publication / inventory stay empty until question imports.
+-- See supabase/STATE_ASSESSMENT_SETUP.md
+
+create table if not exists public.state_assessment_banks (
+  bank text not null,
+  cycle text not null default '2026-27',
+  state text not null check (state in ('NY','NJ','MD')),
+  exam text not null,
+  selection_type text not null check (selection_type in ('grade','course','graduation')),
+  grade int,
+  subject text not null,
+  label text not null,
+  target int not null default 1000,
+  easy int not null default 300,
+  intermediate int not null default 300,
+  hard int not null default 400,
+  status text not null default 'planned',
+  published_count int not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (bank, cycle)
+);
+
+create index if not exists state_assessment_banks_state_path_idx
+  on public.state_assessment_banks (state, selection_type, grade);
+
+insert into public.state_assessment_banks
+  (bank, state, exam, selection_type, grade, subject, label, cycle, target, easy, intermediate, hard, status)
+values
+  ('MD_G03_ELA', 'MD', 'MSTAR', 'grade', 3, 'English Language Arts', 'Grade 3 English Language Arts', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('MD_G03_MATH', 'MD', 'MSTAR', 'grade', 3, 'Mathematics', 'Grade 3 Mathematics', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('MD_G04_ELA', 'MD', 'MSTAR', 'grade', 4, 'English Language Arts', 'Grade 4 English Language Arts', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('MD_G04_MATH', 'MD', 'MSTAR', 'grade', 4, 'Mathematics', 'Grade 4 Mathematics', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('MD_G05_ELA', 'MD', 'MSTAR', 'grade', 5, 'English Language Arts', 'Grade 5 English Language Arts', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('MD_G05_MATH', 'MD', 'MSTAR', 'grade', 5, 'Mathematics', 'Grade 5 Mathematics', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('MD_G05_SCI', 'MD', 'MCAP-MISA', 'grade', 5, 'Science', 'Grade 5 Science', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('MD_G06_ELA', 'MD', 'MSTAR', 'grade', 6, 'English Language Arts', 'Grade 6 English Language Arts', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('MD_G06_MATH', 'MD', 'MSTAR', 'grade', 6, 'Mathematics', 'Grade 6 Mathematics', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('MD_G07_ELA', 'MD', 'MSTAR', 'grade', 7, 'English Language Arts', 'Grade 7 English Language Arts', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('MD_G07_MATH', 'MD', 'MSTAR', 'grade', 7, 'Mathematics', 'Grade 7 Mathematics', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('MD_G08_ELA', 'MD', 'MSTAR', 'grade', 8, 'English Language Arts', 'Grade 8 English Language Arts', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('MD_G08_MATH', 'MD', 'MSTAR', 'grade', 8, 'Mathematics', 'Grade 8 Mathematics', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('MD_G08_SCI', 'MD', 'MCAP-MISA', 'grade', 8, 'Science', 'Grade 8 Science', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('MD_G08_SS', 'MD', 'MCAP-SS8', 'grade', 8, 'Social Studies', 'Grade 8 Social Studies', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('MD_G10_ELA', 'MD', 'MCAP', 'grade', 10, 'English Language Arts', 'Grade 10 ELA/Literacy', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('MD_MCAP_ALG1', 'MD', 'MCAP', 'course', NULL, 'Mathematics', 'Algebra I', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('MD_MCAP_ALG2', 'MD', 'MCAP', 'course', NULL, 'Mathematics', 'Algebra II', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('MD_MCAP_GEO', 'MD', 'MCAP', 'course', NULL, 'Mathematics', 'Geometry', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('MD_MCAP_GOV', 'MD', 'MCAP', 'course', NULL, 'Social Studies', 'American Government', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('MD_MCAP_LSMISA', 'MD', 'MCAP-LS-MISA', 'course', NULL, 'Science', 'Life Science MISA', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NJ_G03_ELA', 'NJ', 'NJSLA-A', 'grade', 3, 'English Language Arts', 'Grade 3 English Language Arts', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NJ_G03_MATH', 'NJ', 'NJSLA-A', 'grade', 3, 'Mathematics', 'Grade 3 Mathematics', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NJ_G04_ELA', 'NJ', 'NJSLA-A', 'grade', 4, 'English Language Arts', 'Grade 4 English Language Arts', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NJ_G04_MATH', 'NJ', 'NJSLA-A', 'grade', 4, 'Mathematics', 'Grade 4 Mathematics', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NJ_G05_ELA', 'NJ', 'NJSLA-A', 'grade', 5, 'English Language Arts', 'Grade 5 English Language Arts', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NJ_G05_MATH', 'NJ', 'NJSLA-A', 'grade', 5, 'Mathematics', 'Grade 5 Mathematics', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NJ_G05_SCI', 'NJ', 'NJSLA-S', 'grade', 5, 'Science', 'Grade 5 Science', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NJ_G06_ELA', 'NJ', 'NJSLA-A', 'grade', 6, 'English Language Arts', 'Grade 6 English Language Arts', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NJ_G06_MATH', 'NJ', 'NJSLA-A', 'grade', 6, 'Mathematics', 'Grade 6 Mathematics', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NJ_G07_ELA', 'NJ', 'NJSLA-A', 'grade', 7, 'English Language Arts', 'Grade 7 English Language Arts', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NJ_G07_MATH', 'NJ', 'NJSLA-A', 'grade', 7, 'Mathematics', 'Grade 7 Mathematics', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NJ_G08_ELA', 'NJ', 'NJSLA-A', 'grade', 8, 'English Language Arts', 'Grade 8 English Language Arts', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NJ_G08_MATH', 'NJ', 'NJSLA-A', 'grade', 8, 'Mathematics', 'Grade 8 Mathematics', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NJ_G08_SCI', 'NJ', 'NJSLA-S', 'grade', 8, 'Science', 'Grade 8 Science', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NJ_G09_ELA', 'NJ', 'NJSLA-A', 'grade', 9, 'English Language Arts', 'Grade 9 English Language Arts', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NJ_G11_SCI', 'NJ', 'NJSLA-S', 'grade', 11, 'Science', 'Grade 11 Science', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NJ_GPA_ELA', 'NJ', 'NJGPA-A', 'graduation', 11, 'English Language Arts', 'Graduation proficiency • English Language Arts', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NJ_GPA_MATH', 'NJ', 'NJGPA-A', 'graduation', 11, 'Mathematics', 'Graduation proficiency • Mathematics', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NJ_NJSLA_ALG1', 'NJ', 'NJSLA-A', 'course', NULL, 'Mathematics', 'Algebra I', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NJ_NJSLA_ALG2', 'NJ', 'NJSLA-A', 'course', NULL, 'Mathematics', 'Algebra II', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NJ_NJSLA_GEO', 'NJ', 'NJSLA-A', 'course', NULL, 'Mathematics', 'Geometry', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NY_G03_ELA', 'NY', 'NYSTP', 'grade', 3, 'English Language Arts', 'Grade 3 English Language Arts', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NY_G03_MATH', 'NY', 'NYSTP', 'grade', 3, 'Mathematics', 'Grade 3 Mathematics', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NY_G04_ELA', 'NY', 'NYSTP', 'grade', 4, 'English Language Arts', 'Grade 4 English Language Arts', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NY_G04_MATH', 'NY', 'NYSTP', 'grade', 4, 'Mathematics', 'Grade 4 Mathematics', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NY_G05_ELA', 'NY', 'NYSTP', 'grade', 5, 'English Language Arts', 'Grade 5 English Language Arts', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NY_G05_MATH', 'NY', 'NYSTP', 'grade', 5, 'Mathematics', 'Grade 5 Mathematics', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NY_G05_SCI', 'NY', 'NYSTP', 'grade', 5, 'Science', 'Grade 5 Science', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NY_G06_ELA', 'NY', 'NYSTP', 'grade', 6, 'English Language Arts', 'Grade 6 English Language Arts', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NY_G06_MATH', 'NY', 'NYSTP', 'grade', 6, 'Mathematics', 'Grade 6 Mathematics', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NY_G07_ELA', 'NY', 'NYSTP', 'grade', 7, 'English Language Arts', 'Grade 7 English Language Arts', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NY_G07_MATH', 'NY', 'NYSTP', 'grade', 7, 'Mathematics', 'Grade 7 Mathematics', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NY_G08_ELA', 'NY', 'NYSTP', 'grade', 8, 'English Language Arts', 'Grade 8 English Language Arts', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NY_G08_MATH', 'NY', 'NYSTP', 'grade', 8, 'Mathematics', 'Grade 8 Mathematics', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NY_G08_SCI', 'NY', 'NYSTP', 'grade', 8, 'Science', 'Grade 8 Science', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NY_REG_ALG1', 'NY', 'Regents', 'course', NULL, 'Mathematics', 'Algebra I', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NY_REG_ALG2', 'NY', 'Regents', 'course', NULL, 'Mathematics', 'Algebra II', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NY_REG_BIO', 'NY', 'Regents', 'course', NULL, 'Science', 'Life Science: Biology', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NY_REG_CHEM', 'NY', 'Regents', 'course', NULL, 'Science', 'Physical Science: Chemistry', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NY_REG_ELA', 'NY', 'Regents', 'course', NULL, 'English Language Arts', 'English Language Arts', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NY_REG_ESS', 'NY', 'Regents', 'course', NULL, 'Science', 'Earth and Space Sciences', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NY_REG_GEO', 'NY', 'Regents', 'course', NULL, 'Mathematics', 'Geometry', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NY_REG_GLOBAL2', 'NY', 'Regents', 'course', NULL, 'Social Studies', 'Global History and Geography II', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NY_REG_PHYS', 'NY', 'Regents', 'course', NULL, 'Science', 'Physical Science: Physics', '2026-27', 1000, 300, 300, 400, 'planned'),
+  ('NY_REG_USHG', 'NY', 'Regents', 'course', NULL, 'Social Studies', 'U.S. History and Government', '2026-27', 1000, 300, 300, 400, 'planned')
+on conflict (bank, cycle) do update set
+  state = excluded.state,
+  exam = excluded.exam,
+  selection_type = excluded.selection_type,
+  grade = excluded.grade,
+  subject = excluded.subject,
+  label = excluded.label,
+  target = excluded.target,
+  easy = excluded.easy,
+  intermediate = excluded.intermediate,
+  hard = excluded.hard,
+  updated_at = now()
+where public.state_assessment_banks.status = 'planned';
+
+-- Expected: 24 NY, 21 NJ, 21 MD
+-- select state, count(*) from state_assessment_banks group by state;

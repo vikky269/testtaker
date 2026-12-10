@@ -33,8 +33,8 @@ function generatePasscode(grade: string): string {
   if (normalized === "algebra-2")  return "SMTTA2";
   if (normalized === "kindergarten") return "SMTTK";
   if (normalized === "pre-k")      return "SMTTPK";
-  if (normalized === "sat")        return "SMTTS";
-  if (normalized === "ssat")       return "SMTTSS";
+  if (normalized === "sat")        return "SMZSAT";
+  if (normalized === "ssat")       return "SMZSSAT";
   if (normalized === "ged")        return "SMZGED";
   if (normalized === "psat")       return "SMZPSAT";
   if (normalized === "shsat")      return "SMZSHSAT";

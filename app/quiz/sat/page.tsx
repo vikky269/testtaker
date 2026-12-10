@@ -29,6 +29,22 @@ import { useLiveEvaluation } from "@/app/hooks/useLiveEvaluation";
 
 const FULL_ORDER: SatSectionKey[] = ["rw1", "rw2", "math1", "math2"];
 
+/** Percent correct for one or more form sections from topic breakdown rows. */
+function sectionPctFromBreakdown(
+  breakdown: SatTopicBreakdown[],
+  sections: string[]
+): string {
+  let correct = 0;
+  let total = 0;
+  for (const row of breakdown) {
+    if (!sections.includes(row.section)) continue;
+    correct += Number(row.correct) || 0;
+    total += Number(row.total) || 0;
+  }
+  if (!total) return "0";
+  return ((correct / total) * 100).toFixed(2);
+}
+
 const SESSION_ID =
   typeof crypto !== "undefined" && crypto.randomUUID
     ? crypto.randomUUID()
@@ -1138,22 +1154,51 @@ export default function SatQuizPage() {
           isGed={true}
           examLabel="SAT"
           gedMode={satMode === "practice" ? "practice" : "mock"}
-          gedScores={{
-            math: String(satScores?.math ?? "0"),
-            rla: String(satScores?.rw ?? "0"),
-            science: "0",
-            social: "0",
-            overall: String(satScores?.overall ?? "0"),
-          }}
-          gedSectionLabels={{
-            math: "Mathematics",
-            rla: "Reading & Writing",
-          }}
-          gedCardKeys={["math", "rla"]}
-          gedSectionKeys={{
-            math: ["math", "math1", "math2"],
-            rla: ["rw", "rw1", "rw2"],
-          }}
+          {...(satMode === "mock" && sectionOrder.length > 1
+            ? {
+                gedScores: {
+                  math: sectionPctFromBreakdown(topicBreakdown, ["rw1"]),
+                  rla: sectionPctFromBreakdown(topicBreakdown, ["rw2"]),
+                  science: sectionPctFromBreakdown(topicBreakdown, ["math1"]),
+                  social: sectionPctFromBreakdown(topicBreakdown, ["math2"]),
+                  overall: String(satScores?.overall ?? "0"),
+                },
+                gedSectionLabels: {
+                  math: "R&W Module 1",
+                  rla: "R&W Module 2",
+                  science: "Math Module 1",
+                  social: "Math Module 2",
+                },
+                gedCardKeys: ["math", "rla", "science", "social"] as Array<
+                  "math" | "rla" | "science" | "social"
+                >,
+                gedSectionKeys: {
+                  math: ["rw1"],
+                  rla: ["rw2"],
+                  science: ["math1"],
+                  social: ["math2"],
+                },
+              }
+            : {
+                gedScores: {
+                  math: String(satScores?.math ?? "0"),
+                  rla: String(satScores?.rw ?? "0"),
+                  science: "0",
+                  social: "0",
+                  overall: String(satScores?.overall ?? "0"),
+                },
+                gedSectionLabels: {
+                  math: "Mathematics",
+                  rla: "Reading & Writing",
+                },
+                gedCardKeys: ["math", "rla"] as Array<
+                  "math" | "rla" | "science" | "social"
+                >,
+                gedSectionKeys: {
+                  math: ["math", "math1", "math2"],
+                  rla: ["rw", "rw1", "rw2"],
+                },
+              })}
           gedResultsEyebrow={
             satMode === "practice"
               ? "Practice results"

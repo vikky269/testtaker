@@ -171,12 +171,20 @@ function wordCount(text: string) {
   return trimmed ? trimmed.split(/\s+/).length : 0;
 }
 
-/** Map an SSAT section key onto the ResultsScreen (GED-style) section keys. */
-function resultsSectionKey(section: string): "math" | "rla" | "science" | "social" {
-  if (section === "quantitative" || section === "quant1" || section === "quant2") return "math";
-  if (section === "reading") return "rla";
-  if (section === "verbal") return "science";
-  return "social";
+/** Percent correct for one or more form sections from topic breakdown rows. */
+function sectionPctFromBreakdown(
+  breakdown: SsatTopicBreakdown[],
+  sections: string[]
+): string {
+  let correct = 0;
+  let total = 0;
+  for (const row of breakdown) {
+    if (!sections.includes(row.section)) continue;
+    correct += Number(row.correct) || 0;
+    total += Number(row.total) || 0;
+  }
+  if (!total) return "0";
+  return ((correct / total) * 100).toFixed(2);
 }
 
 export default function SsatQuizPage() {
@@ -1044,12 +1052,74 @@ export default function SsatQuizPage() {
     );
   }
 
-  // ResultsScreen (GED-style 4-card branch) mapping:
-  //   quantitative -> math, reading -> rla, verbal -> science, (social unused)
-  const gedTopicBreakdown = topicBreakdown.map((t) => ({
-    ...t,
-    section: resultsSectionKey(t.section),
-  }));
+  // ResultsScreen GED-style cards — keep native SSAT section keys in topicBreakdown
+  // so sectionTaken() matches gedSectionKeys (quant1/reading/verbal/…).
+  const isFullMockResults = ssatMode === "mock" && sectionOrder.length > 1;
+  const isMiddleUpperFull =
+    isFullMockResults &&
+    (sectionOrder.includes("quant1") || sectionOrder.includes("quant2"));
+
+  const ssatResultsProps = isMiddleUpperFull
+    ? {
+        gedScores: {
+          math: sectionPctFromBreakdown(topicBreakdown, ["quant1"]),
+          rla: sectionPctFromBreakdown(topicBreakdown, ["reading"]),
+          science: sectionPctFromBreakdown(topicBreakdown, ["verbal"]),
+          social: sectionPctFromBreakdown(topicBreakdown, ["quant2"]),
+          overall: String(ssatScores?.overall ?? "0"),
+        },
+        gedSectionLabels: {
+          math: "Quantitative 1",
+          rla: "Reading",
+          science: "Verbal",
+          social: "Quantitative 2",
+        },
+        gedCardKeys: ["math", "rla", "science", "social"] as Array<
+          "math" | "rla" | "science" | "social"
+        >,
+        gedSectionKeys: {
+          math: ["quant1"],
+          rla: ["reading"],
+          science: ["verbal"],
+          social: ["quant2"],
+        },
+      }
+    : {
+        gedScores: {
+          math: String(
+            ssatScores?.quantitative ??
+              sectionPctFromBreakdown(topicBreakdown, [
+                "quantitative",
+                "quant1",
+                "quant2",
+              ])
+          ),
+          rla: String(
+            ssatScores?.reading ??
+              sectionPctFromBreakdown(topicBreakdown, ["reading"])
+          ),
+          science: String(
+            ssatScores?.verbal ??
+              sectionPctFromBreakdown(topicBreakdown, ["verbal"])
+          ),
+          social: "0",
+          overall: String(ssatScores?.overall ?? "0"),
+        },
+        gedSectionLabels: {
+          math: "Quantitative",
+          rla: "Reading",
+          science: "Verbal",
+          social: "Writing",
+        },
+        gedCardKeys: ["math", "rla", "science"] as Array<
+          "math" | "rla" | "science" | "social"
+        >,
+        gedSectionKeys: {
+          math: ["quantitative", "quant1", "quant2"],
+          rla: ["reading"],
+          science: ["verbal"],
+        },
+      };
 
   return (
     <div>
@@ -1325,34 +1395,19 @@ export default function SsatQuizPage() {
           isGed={true}
           examLabel="SSAT"
           gedMode={ssatMode === "practice" ? "practice" : "mock"}
-          gedScores={{
-            math: String(ssatScores?.quantitative ?? "0"),
-            rla: String(ssatScores?.reading ?? "0"),
-            science: String(ssatScores?.verbal ?? "0"),
-            social: "0",
-            overall: String(ssatScores?.overall ?? "0"),
-          }}
-          gedSectionLabels={{
-            math: "Quantitative",
-            rla: "Reading",
-            science: "Verbal",
-            social: "Writing",
-          }}
-          gedCardKeys={["math", "rla", "science"]}
-          gedSectionKeys={{
-            math: ["quantitative", "quant1", "quant2"],
-            rla: "reading",
-            science: "verbal",
-          }}
+          gedScores={ssatResultsProps.gedScores}
+          gedSectionLabels={ssatResultsProps.gedSectionLabels}
+          gedCardKeys={ssatResultsProps.gedCardKeys}
+          gedSectionKeys={ssatResultsProps.gedSectionKeys}
           gedResultsEyebrow={
             ssatMode === "practice"
               ? "Practice results"
-              : sectionOrder.length > 1
+              : isFullMockResults
                 ? "Full Mock SSAT results"
                 : "Mock SSAT results"
           }
           resultsSubtitle="Here's how you did across each SSAT section"
-          gedTopicBreakdown={gedTopicBreakdown}
+          gedTopicBreakdown={topicBreakdown}
           calculateSectionScore={() => null}
           calculateScore={() => ({
             combined: String(ssatScores?.overall ?? "0"),

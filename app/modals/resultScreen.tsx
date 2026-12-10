@@ -216,7 +216,16 @@ export default function ResultsScreen({
         : [mapped]
       : [cardKey];
     if (gedTopicBreakdown.length > 0) {
-      return gedTopicBreakdown.some((t) => keys.includes(t.section) && t.total > 0);
+      // Prefer explicit section mapping from the exam page (modules like rw1/quant1/ela).
+      if (gedTopicBreakdown.some((t) => keys.includes(t.section) && t.total > 0)) {
+        return true;
+      }
+      // Fallback if breakdown was remapped onto GED card keys.
+      if (gedTopicBreakdown.some((t) => t.section === cardKey && t.total > 0)) {
+        return true;
+      }
+      // Breakdown present but this card's sections weren't on the form.
+      return false;
     }
     return Number(score) > 0;
   };

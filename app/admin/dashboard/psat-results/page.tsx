@@ -106,8 +106,8 @@ export default function PsatResultsPage() {
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-gray-900">PSAT Assessments</h1>
         <p className="text-sm text-gray-500 mt-1">
-          All PSAT practice and mock submissions. Full Mocks also appear in Pending Evaluations for
-          recommendations.
+          All PSAT practice and mock submissions. Full Mocks are archived here only — they do not appear in
+          Pending Evaluations.
         </p>
       </div>
 

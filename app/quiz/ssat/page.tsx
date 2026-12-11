@@ -23,6 +23,8 @@ import {
 import QuizBody from "@/app/quizBody/quizBody";
 import ResultsScreen from "@/app/modals/resultScreen";
 import { useLiveEvaluation } from "@/app/hooks/useLiveEvaluation";
+import { useBankFigureRefresh } from "@/app/hooks/useBankFigureRefresh";
+import { pickFigureResource } from "@/app/components/BankFigure";
 
 const VALID_LEVELS: SsatLevel[] = ["elementary_3", "elementary_4", "middle", "upper"];
 const VALID_SUBJECTS = ["quantitative", "reading", "verbal"] as const;
@@ -512,7 +514,7 @@ export default function SsatQuizPage() {
     () =>
       activeQuestions.map((q) => {
         const passage = q.resources?.find((r) => r.type === "passage" && r.body);
-        const figure = q.resources?.find((r) => r.signed_url);
+        const figure = pickFigureResource(q.resources);
         return {
           ...q,
           answerKey: q.id,
@@ -526,6 +528,16 @@ export default function SsatQuizPage() {
       }),
     [activeQuestions]
   );
+
+  const refreshFigureUrls = useBankFigureRefresh({
+    bank: "ssat",
+    attemptIdRef,
+    setFormQuestions,
+    section,
+    restoring,
+    submitted,
+    formQuestionCount: formQuestions.length,
+  });
 
   // Accumulate dwell time whenever the active question changes
   useEffect(() => {
@@ -1330,6 +1342,9 @@ export default function SsatQuizPage() {
             }
             onRequestPause={() => live.requestPause()}
             onCancelPauseRequest={() => live.cancelPauseRequest()}
+            onFigureLoadError={() => {
+              void refreshFigureUrls();
+            }}
             onSelect={(qKey, option) => {
               const q = activeQuestionsForBody.find(
                 (x) => x.question === qKey || x.id === qKey || x.answerKey === qKey

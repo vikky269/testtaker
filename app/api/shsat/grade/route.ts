@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { requireUser } from "@/lib/shsat/auth";
+import { BANK_ASSET_TTL_ARCHIVE_SECONDS } from "@/lib/bankAssets";
 import { loadFormQuestions } from "@/lib/shsat/formPayload";
 import type {
   ShsatGradeScores,
@@ -58,6 +59,7 @@ export async function POST(req: NextRequest) {
 
     const questions = await loadFormQuestions(admin, attempt.form_id, {
       includeKeys: true,
+      assetExpiresIn: BANK_ASSET_TTL_ARCHIVE_SECONDS,
     });
 
     const elaQs = questions.filter((q) => q.section === "ela");
@@ -146,7 +148,10 @@ export async function POST(req: NextRequest) {
         ? `${correctOpt.id}. ${correctOpt.text}`
         : q.correctAnswer;
       const passage = q.resources.find((r) => r.type === "passage" && r.body);
-      const figure = q.resources.find((r) => r.signed_url);
+      const figure =
+        q.resources.find((r) => r.type === "figure" && r.signed_url) ||
+        q.resources.find((r) => r.type === "figure") ||
+        q.resources.find((r) => r.signed_url);
       return {
         id: q.id,
         question: q.question,
@@ -181,27 +186,8 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    if (mode === "mock" && mockScope === "full") {
-      const { error: lbErr } = await admin.from("leaderboard").insert([
-        {
-          full_name: fullName,
-          email,
-          grade: "SHSAT",
-          math_score: Number(scores.math),
-          ela_score: Number(scores.ela),
-          science_score: null,
-          overall_score: Number(scores.overall),
-          total_time: totalTime,
-          math_duration: durations.math,
-          ela_duration: durations.ela,
-          science_duration: null,
-          test_type: "shsat",
-          gender,
-          created_at: new Date().toISOString(),
-        },
-      ]);
-      if (lbErr) console.error("SHSAT leaderboard insert:", lbErr);
-    }
+    // Full Mock archives to test_submissions only — SHSAT Assessments admin route.
+    // Do not insert into leaderboard (Pending Evaluations).
 
     const { error: subErr } = await admin.from("test_submissions").insert([
       {

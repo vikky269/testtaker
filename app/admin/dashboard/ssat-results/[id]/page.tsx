@@ -24,6 +24,7 @@ import {
   type QuestionTimings,
   type SsatTimingAvgs,
 } from '@/lib/ssat/timing';
+import BankFigure from '@/app/components/BankFigure';
 
 export default function SsatDetailedResultPage() {
   const params = useParams();
@@ -278,10 +279,14 @@ export default function SsatDetailedResultPage() {
           <div className="rounded-2xl border border-[#eef2ea] bg-white shadow-sm overflow-hidden">
             <div className="px-4 py-3 border-b border-[#eef2ea] bg-[#f7faf5]">
               <h2 className="text-sm font-bold text-[#1a2e05]">Topic breakdown</h2>
-              <p className="text-xs text-gray-400 mt-0.5">Weakest topics first</p>
+              <p className="text-xs text-gray-400 mt-0.5">
+                Weakest topics first · {topics.length} topics ·{' '}
+                {topics.reduce((n, t) => n + (t.correct || 0), 0)}/
+                {topics.reduce((n, t) => n + (t.total || 0), 0)} correct
+              </p>
             </div>
-            <div className="divide-y divide-[#eef2ea]">
-              {topics.slice(0, 24).map((t) => (
+            <div className="divide-y divide-[#eef2ea] max-h-[28rem] overflow-y-auto">
+              {topics.map((t) => (
                 <div key={`${t.section}-${t.topic}`} className="px-4 py-3 flex items-center gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-semibold text-[#1a2e05] truncate">{t.topic}</p>
@@ -368,9 +373,8 @@ export default function SsatDetailedResultPage() {
                                 />
                               </div>
                             ) : null}
-                            {q.figureUrl ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
+                            {(q.figureUrl || q.figureAlt) ? (
+                              <BankFigure
                                 src={q.figureUrl}
                                 alt={q.figureAlt || 'Figure'}
                                 className="mb-2 max-h-48 rounded-lg border border-[#eef2ea]"

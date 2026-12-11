@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { requireUser } from "@/lib/psat/auth";
+import { BANK_ASSET_TTL_ARCHIVE_SECONDS } from "@/lib/bankAssets";
 import { loadFormQuestions } from "@/lib/psat/formPayload";
 import type { PsatGradeScores, PsatSectionKey, PsatTopicBreakdown } from "@/lib/psat/types";
 
@@ -58,6 +59,7 @@ export async function POST(req: NextRequest) {
 
     const questions = await loadFormQuestions(admin, attempt.form_id, {
       includeKeys: true,
+      assetExpiresIn: BANK_ASSET_TTL_ARCHIVE_SECONDS,
     });
 
     const mathQs = questions.filter((q) => isMathSection(q.section));
@@ -154,7 +156,10 @@ export async function POST(req: NextRequest) {
         ? `${correctOpt.id}. ${correctOpt.text}`
         : q.correctAnswer;
       const passage = q.resources.find((r) => r.type === "passage" && r.body);
-      const figure = q.resources.find((r) => r.signed_url);
+      const figure =
+        q.resources.find((r) => r.type === "figure" && r.signed_url) ||
+        q.resources.find((r) => r.type === "figure") ||
+        q.resources.find((r) => r.signed_url);
       return {
         id: q.id,
         question: q.question,
@@ -191,28 +196,8 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    // Full Mock enters Pending Evaluations (leaderboard). Practice + single mock archive only.
-    if (mode === "mock" && mockScope === "full") {
-      const { error: lbErr } = await admin.from("leaderboard").insert([
-        {
-          full_name: fullName,
-          email,
-          grade: "PSAT",
-          math_score: Number(scores.math),
-          ela_score: Number(scores.rw),
-          science_score: 0,
-          overall_score: Number(scores.overall),
-          total_time: totalTime,
-          math_duration: mathDuration,
-          ela_duration: rwDuration,
-          science_duration: null,
-          test_type: "psat",
-          gender,
-          created_at: new Date().toISOString(),
-        },
-      ]);
-      if (lbErr) console.error("PSAT leaderboard insert:", lbErr);
-    }
+    // Full Mock archives to test_submissions only — PSAT Assessments admin route.
+    // Do not insert into leaderboard (Pending Evaluations).
 
     const { error: subErr } = await admin.from("test_submissions").insert([
       {

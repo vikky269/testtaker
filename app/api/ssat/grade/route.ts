@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { requireUser } from "@/lib/ssat/auth";
+import { BANK_ASSET_TTL_ARCHIVE_SECONDS } from "@/lib/bankAssets";
 import { loadFormQuestions } from "@/lib/ssat/formPayload";
 import {
   isElementaryLevel,
@@ -90,6 +91,7 @@ export async function POST(req: NextRequest) {
 
     const questions = await loadFormQuestions(admin, attempt.form_id, {
       includeKeys: true,
+      assetExpiresIn: BANK_ASSET_TTL_ARCHIVE_SECONDS,
     });
 
     const quantQs = questions.filter((q) => isQuantSection(q.section));
@@ -207,7 +209,10 @@ export async function POST(req: NextRequest) {
         ? `${correctOpt.id}. ${correctOpt.text}`
         : q.correctAnswer;
       const passage = q.resources.find((r) => r.type === "passage" && r.body);
-      const figure = q.resources.find((r) => r.signed_url);
+      const figure =
+        q.resources.find((r) => r.type === "figure" && r.signed_url) ||
+        q.resources.find((r) => r.type === "figure") ||
+        q.resources.find((r) => r.signed_url);
       return {
         id: q.id,
         question: q.question,
@@ -242,27 +247,8 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    if (mode === "mock" && mockScope === "full") {
-      const { error: lbErr } = await admin.from("leaderboard").insert([
-        {
-          full_name: fullName,
-          email,
-          grade: "SSAT",
-          math_score: Number(scores.quantitative),
-          ela_score: Number(scores.reading),
-          science_score: Number(scores.verbal),
-          overall_score: Number(scores.overall),
-          total_time: totalTime,
-          math_duration: quantDuration,
-          ela_duration: readingDuration,
-          science_duration: verbalDuration,
-          test_type: "ssat",
-          gender,
-          created_at: new Date().toISOString(),
-        },
-      ]);
-      if (lbErr) console.error("SSAT leaderboard insert:", lbErr);
-    }
+    // Full Mock archives to test_submissions only — SSAT Assessments admin route.
+    // Do not insert into leaderboard (Pending Evaluations).
 
     const { error: subErr } = await admin.from("test_submissions").insert([
       {

@@ -23,6 +23,7 @@ import PicturePrompt, {
 } from "@/app/components/PicturePrompt";
 import { ChoiceFace, isPictureChoice } from "@/app/components/KinderArt";
 import VisualFigure from "@/app/components/VisualFigure";
+import BankFigure from "@/app/components/BankFigure";
 
 const outfit = Outfit({
   subsets: ["latin"],
@@ -131,6 +132,8 @@ interface QuizBodyProps {
   onFinalSubmitCancel?: () => void;
   onFinalSubmitConfirm?: () => void;
   submittingOverlay?: { examLabel: string; modeLabel: string } | null;
+  /** Bank exams: refresh signed figure URLs when an image fails to load. */
+  onFigureLoadError?: (question: any) => void;
 }
 
 // Brand green — used for all GED sections (incl. Social Studies) and grade quizzes
@@ -256,6 +259,7 @@ export default function QuizBody({
   gedEarlySubmitModal, onGedEarlySubmitCancel, onGedEarlySubmitConfirm,
   finalSubmitConfirmModal, onFinalSubmitCancel, onFinalSubmitConfirm,
   submittingOverlay,
+  onFigureLoadError,
 }: QuizBodyProps) {
   const [navOpen, setNavOpen] = useState(false);
   useEffect(() => {
@@ -480,11 +484,15 @@ export default function QuizBody({
                   />
                 </div>
               )}
-              {currentQuestion.figureUrl ? (
-                <img
+              {(currentQuestion.figureUrl || currentQuestion.figureAlt) ? (
+                <BankFigure
                   src={currentQuestion.figureUrl}
-                  alt={currentQuestion.figureAlt || `Figure for question ${currentQuestionIndex + 1}`}
+                  alt={
+                    currentQuestion.figureAlt ||
+                    `Figure for question ${currentQuestionIndex + 1}`
+                  }
                   className="mb-6 w-full max-w-2xl rounded-2xl border border-neutral-100 bg-white"
+                  onLoadError={() => onFigureLoadError?.(currentQuestion)}
                 />
               ) : null}
               {typeof currentQuestion.question === "string" &&

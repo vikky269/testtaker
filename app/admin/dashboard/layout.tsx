@@ -65,8 +65,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [pauseRequestCount, setPauseRequestCount] = useState(0);
 
   const fetchPendingCount = async () => {
+    const DEDICATED_BANK_TYPES = new Set(['ssat', 'psat', 'sat', 'shsat']);
+    const DEDICATED_BANK_GRADES = new Set(['ssat', 'psat', 'sat', 'shsat']);
     const [lb, done, gedSubs] = await Promise.all([
-      supabase.from('leaderboard').select('id, email, created_at, test_type'),
+      supabase.from('leaderboard').select('id, email, created_at, test_type, grade'),
       supabase.from('completed_recommendations').select('leaderboard_id'),
       supabase
         .from('test_submissions')
@@ -86,6 +88,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     setPendingCount(
       lb.data.filter((r) => {
         if (!r.id || doneSet.has(String(r.id))) return false;
+        const type = String(r.test_type || '').toLowerCase();
+        const grade = String(r.grade || '').toLowerCase();
+        if (DEDICATED_BANK_TYPES.has(type) || DEDICATED_BANK_GRADES.has(grade)) {
+          return false;
+        }
         if (r.test_type === 'ged') {
           const email = (r.email || '').toLowerCase();
           const day = r.created_at ? String(r.created_at).slice(0, 10) : '';

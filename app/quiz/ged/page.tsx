@@ -18,6 +18,8 @@ import { DIAGNOSTIC_TIMER_SECONDS } from "@/lib/ged/types";
 import QuizBody from "@/app/quizBody/quizBody";
 import ResultsScreen from "@/app/modals/resultScreen";
 import { useLiveEvaluation } from "@/app/hooks/useLiveEvaluation";
+import { useBankFigureRefresh } from "@/app/hooks/useBankFigureRefresh";
+import { pickFigureResource } from "@/app/components/BankFigure";
 
 const SECTION_ORDER: GEDSectionKey[] = ["math", "rla", "science", "social"];
 
@@ -353,7 +355,7 @@ export default function GedQuizPage() {
     () =>
       activeQuestions.map((q) => {
         const passage = q.resources.find((r) => r.type === "passage" && r.body);
-        const figure = q.resources.find((r) => r.signed_url);
+        const figure = pickFigureResource(q.resources);
         return {
           ...q,
           // Answer key for GED is question id (not stem text)
@@ -368,6 +370,16 @@ export default function GedQuizPage() {
       }),
     [activeQuestions]
   );
+
+  const refreshFigureUrls = useBankFigureRefresh({
+    bank: "ged",
+    attemptIdRef,
+    setFormQuestions,
+    section,
+    restoring,
+    submitted,
+    formQuestionCount: formQuestions.length,
+  });
 
   const handleSelect = async (questionKey: string, option: string) => {
     // questionKey is question id; option may be letter or text depending on QuizBody
@@ -976,6 +988,9 @@ export default function GedQuizPage() {
             }
             onRequestPause={() => live.requestPause()}
             onCancelPauseRequest={() => live.cancelPauseRequest()}
+            onFigureLoadError={() => {
+              void refreshFigureUrls();
+            }}
             onSelect={(qKey, option) => {
               const q = activeQuestionsForBody.find(
                 (x) => x.question === qKey || x.id === qKey || x.answerKey === qKey

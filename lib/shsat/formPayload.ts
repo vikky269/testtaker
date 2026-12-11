@@ -1,4 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import {
+  BANK_ASSET_TTL_LIVE_SECONDS,
+  normalizeBankAssetPath,
+} from "@/lib/bankAssets";
 import type {
   ShsatFormQuestion,
   ShsatResourcePayload,
@@ -8,11 +12,10 @@ import type {
 export async function signedAssetUrl(
   admin: SupabaseClient,
   assetPath: string | null | undefined,
-  expiresIn = 60 * 60
+  expiresIn = BANK_ASSET_TTL_LIVE_SECONDS
 ): Promise<string | null> {
-  if (!assetPath) return null;
-  let path = assetPath.replace(/^\/+/, "");
-  if (path.startsWith("media/")) path = path.slice("media/".length);
+  const path = normalizeBankAssetPath(assetPath);
+  if (!path) return null;
   // Text passages are stored as body — skip signed URL for .txt
   if (path.endsWith(".txt")) return null;
   const { data, error } = await admin.storage
@@ -28,7 +31,7 @@ export async function signedAssetUrl(
 export async function loadFormQuestions(
   admin: SupabaseClient,
   formId: string,
-  opts?: { includeKeys?: boolean }
+  opts?: { includeKeys?: boolean; assetExpiresIn?: number }
 ): Promise<ShsatFormQuestion[]> {
   const { data: items, error: itemsErr } = await admin
     .from("shsat_assessment_form_items")
@@ -101,7 +104,11 @@ export async function loadFormQuestions(
     for (const link of itemLinks) {
       const r = resMap.get(link.resource_id);
       if (!r) continue;
-      const signed = await signedAssetUrl(admin, r.asset_path);
+      const signed = await signedAssetUrl(
+        admin,
+        r.asset_path,
+        opts?.assetExpiresIn ?? BANK_ASSET_TTL_LIVE_SECONDS
+      );
       resourcesPayload.push({
         resource_id: r.resource_id,
         type: r.type,

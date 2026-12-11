@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { requireUser } from "@/lib/ged/auth";
+import { BANK_ASSET_TTL_ARCHIVE_SECONDS } from "@/lib/bankAssets";
 import { loadFormQuestions } from "@/lib/ged/formPayload";
 import type { GedGradeScores, GedSectionKey, GedTopicBreakdown } from "@/lib/ged/types";
 
@@ -46,6 +47,7 @@ export async function POST(req: NextRequest) {
 
     const questions = await loadFormQuestions(admin, attempt.form_id, {
       includeKeys: true,
+      assetExpiresIn: BANK_ASSET_TTL_ARCHIVE_SECONDS,
     });
 
     const bySection: Record<GedSectionKey, typeof questions> = {
@@ -145,7 +147,10 @@ export async function POST(req: NextRequest) {
         ? `${correctOpt.id}. ${correctOpt.text}`
         : q.correctAnswer;
       const passage = q.resources.find((r) => r.type === "passage" && r.body);
-      const figure = q.resources.find((r) => r.signed_url);
+      const figure =
+        q.resources.find((r) => r.type === "figure" && r.signed_url) ||
+        q.resources.find((r) => r.type === "figure") ||
+        q.resources.find((r) => r.signed_url);
       return {
         id: q.id,
         question: q.question,

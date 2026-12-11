@@ -15,6 +15,7 @@ import PicturePrompt, {
 } from "@/app/components/PicturePrompt";
 import { ChoiceFace, isPictureChoice } from "@/app/components/KinderArt";
 import VisualFigure from "@/app/components/VisualFigure";
+import BankFigure from "@/app/components/BankFigure";
 
 interface QuestionCardProps {
   questionData: any;
@@ -99,10 +100,13 @@ export default function QuestionCard({
               />
             </div>
           )}
-          {questionData.figureUrl ? (
-            <img
+          {(questionData.figureUrl || questionData.figureAlt) ? (
+            <BankFigure
               src={questionData.figureUrl}
-              alt={questionData.figureAlt || `Figure for question ${globalIndex + 1}`}
+              alt={
+                questionData.figureAlt ||
+                `Figure for question ${globalIndex + 1}`
+              }
               className="w-full max-w-2xl mb-5 rounded-lg border border-gray-100"
             />
           ) : null}

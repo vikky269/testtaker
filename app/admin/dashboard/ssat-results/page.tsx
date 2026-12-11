@@ -93,8 +93,8 @@ export default function SsatResultsPage() {
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-gray-900">SSAT Assessments</h1>
         <p className="text-sm text-gray-500 mt-1">
-          All SSAT practice and mock submissions. Full Mocks also appear in Pending Evaluations for
-          recommendations.
+          All SSAT practice and mock submissions. Full Mocks are archived here only — they do not appear in
+          Pending Evaluations.
         </p>
       </div>
 

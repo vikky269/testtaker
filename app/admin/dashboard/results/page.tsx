@@ -363,7 +363,16 @@ export default function ResultsPage() {
         skipKeys.add(`${email}|${day}`);
       }
 
+      // Dedicated bank exams have their own admin routes — keep them out of Pending.
+      const DEDICATED_BANK_TYPES = new Set(['ssat', 'psat', 'sat', 'shsat']);
+      const DEDICATED_BANK_GRADES = new Set(['ssat', 'psat', 'sat', 'shsat']);
+
       const rows = (data ?? []).filter((r) => {
+        const type = String(r.test_type || '').toLowerCase();
+        const grade = String(r.grade || '').toLowerCase();
+        if (DEDICATED_BANK_TYPES.has(type) || DEDICATED_BANK_GRADES.has(grade)) {
+          return false;
+        }
         if (r.test_type !== 'ged') return true;
         const email = (r.email || '').toLowerCase();
         const day = r.created_at ? String(r.created_at).slice(0, 10) : '';

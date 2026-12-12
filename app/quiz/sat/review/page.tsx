@@ -10,16 +10,14 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase, withTimeout } from "@/lib/supabaseClient";
 import { toast } from "react-hot-toast";
-import {
-  PSAT_SECTIONS as SAT_SECTIONS,
-  RW_TOTAL,
-  MATH_TOTAL,
-  MODULE_TITLE,
-  type PSATModuleKey as SATModuleKey,
-} from "@/app/data/pSatconfig";
-import { SECTION_LABELS } from "@/lib/sat/types";
+import { RW_TOTAL, MATH_TOTAL } from "@/app/data/pSatconfig";
 import { generatePsatReport as generateSatReport } from "@/app/utils/generatepSatReport";
 import SectionBlock from "@/app/components/SectionBlock/SectionBlock";
+import {
+  bankReviewSections,
+  isReviewAnswerCorrect,
+  type ReviewQuestion,
+} from "@/app/utils/bankReviewSections";
 
 interface SatSubmission {
   id: string;
@@ -43,47 +41,16 @@ const fmtSec = (s?: number) => {
   return `${m}m ${sec}s`;
 };
 
-const SECTION_COLOR: Record<string, "indigo" | "emerald" | "amber"> = {
+const SECTION_COLOR: Record<string, "indigo" | "emerald" | "amber" | "green"> = {
   rw1: "emerald", rw2: "emerald", rw: "emerald",
   math1: "indigo", math2: "indigo", math: "indigo",
+  all: "green",
 };
 const SECTION_EMOJI: Record<string, string> = {
   rw1: "📖", rw2: "📖", rw: "📖",
   math1: "🔢", math2: "🔢", math: "🔢",
+  all: "📝",
 };
-
-function isAnswerCorrect(
-  q: {
-    question: string;
-    correctAnswer?: string;
-    answer?: string;
-    id?: string;
-    options?: string[];
-  },
-  answers: Record<string, string>
-) {
-  const raw = (q.id ? answers?.[q.id] : undefined) ?? answers?.[q.question];
-  if (raw == null || raw === '') return false;
-  const want = q.correctAnswer || q.answer;
-  if (!want) return false;
-
-  let given = String(raw);
-  if (/^[A-D]$/i.test(given.trim()) && q.options?.length) {
-    const L = given.trim().toUpperCase();
-    const opt = q.options.find((o) => o === L || o.startsWith(`${L}.`) || o.startsWith(`${L} `));
-    if (opt) given = opt.startsWith(`${L}.`) || opt.startsWith(`${L} `) ? opt : `${L}. ${opt}`;
-  }
-
-  const givenLetter = given.trim().match(/^([A-D])\b/i)?.[1]?.toUpperCase();
-  const wantLetter = String(want).trim().match(/^([A-D])\b/i)?.[1]?.toUpperCase();
-  if (givenLetter && wantLetter) return givenLetter === wantLetter;
-
-  return (
-    given === want ||
-    given.startsWith(`${want}.`) ||
-    String(want).startsWith(`${given}.`)
-  );
-}
 
 function getReadinessBand(correct: number, total: number): { label: string; desc: string; colorClass: string } {
   const pct = total > 0 ? (correct / total) * 100 : 0;
@@ -159,30 +126,13 @@ export default function SatReviewPage() {
     </div>
   );
 
-  const allQs = sub.questions ?? [];
-  const hasSections = allQs.some((q) => q.section);
-  const sectionResults = hasSections
-    ? (["rw1", "rw2", "math1", "math2", "rw", "math"] as const)
-        .map((key) => {
-          const qs = allQs.filter((q) => q.section === key);
-          const correct = qs.filter((q) => isAnswerCorrect(q, sub.answers ?? {})).length;
-          return {
-            key,
-            label:
-              (SECTION_LABELS as Record<string, string>)[key] ||
-              (MODULE_TITLE as Record<string, string>)[key] ||
-              key,
-            qs,
-            correct,
-            total: qs.length,
-          };
-        })
-        .filter((r) => r.total > 0)
-    : SAT_SECTIONS.map((sec) => {
-        const qs = allQs.slice(sec.start, sec.end);
-        const correct = qs.filter((q) => isAnswerCorrect(q, sub.answers ?? {})).length;
-        return { key: sec.key as SATModuleKey, label: sec.label, qs, correct, total: qs.length };
-      });
+  const allQs = (sub.questions ?? []) as ReviewQuestion[];
+  const sectionResults = bankReviewSections("sat", allQs).map((sec) => {
+    const correct = sec.qs.filter((q) =>
+      isReviewAnswerCorrect(q, sub.answers ?? {})
+    ).length;
+    return { ...sec, correct, total: sec.qs.length };
+  });
 
   const totalCorrect = sectionResults.reduce((s, r) => s + r.correct, 0);
   const totalQ = allQs.length || 98;
@@ -257,10 +207,10 @@ export default function SatReviewPage() {
           <SectionBlock
             key={r.key}
             label={r.label}
-            emoji={SECTION_EMOJI[r.key]}
-            color={SECTION_COLOR[r.key]}
+            emoji={SECTION_EMOJI[r.key] || "📝"}
+            color={SECTION_COLOR[r.key] || "green"}
             questions={r.qs}
-            allQuestions={sub.questions ?? []}
+            allQuestions={allQs}
             answers={sub.answers ?? {}}
           />
         ))}

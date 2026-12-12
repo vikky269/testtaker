@@ -954,9 +954,8 @@ export default function SsatQuizPage() {
     router.push("/");
   };
 
-  // No SSAT review route exists — send students home instead.
   const handleReview = () => {
-    handleGoHome();
+    router.push("/quiz/ssat/review");
   };
 
   const answeredCount = Object.keys(answers).filter((k) =>

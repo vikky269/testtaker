@@ -3,16 +3,22 @@
 // their answer, and the correct answer, section by section.
 
 import jsPDF from 'jspdf';
-import { GED_SECTIONS, GED_SECTION_LABELS, questionsForGedSection } from '@/app/data/geddata';
-import { PSAT_SECTIONS } from '@/app/data/pSatconfig'
+import {
+  bankReviewSections,
+  isReviewAnswerCorrect,
+  studentAnswerForReview,
+  type ReviewQuestion,
+} from '@/app/utils/bankReviewSections';
 
 export interface SubmissionQuestion {
+  id?: string;
   question: string;
   options: string[];
   correctAnswer?: string;
   answer?: string;
   solution?: string;
   subject?: string;
+  section?: string;
 }
 
 export interface TestSubmission {
@@ -81,56 +87,20 @@ const stripHtml = (s: string) => {
   return out.replace(/\s+/g, ' ').trim();
 };
 // Split the stored question array into named sections.
-// Uses subject tags when present; falls back to the block convention.
+// Bank full mocks are grouped by `section` — never truncate to 10/20/30.
 export function splitSections(sub: TestSubmission) {
-  const qs = sub.questions ?? [];
-
-  // GED — real 24/22/19/15 boundaries, not generic tens
-  if (sub.test_type === 'ged') {
-    return GED_SECTIONS.map(sec => ({
-      name: GED_SECTION_LABELS[sec.key],
-      qs: questionsForGedSection(qs, sec.key),
-    })).filter(s => s.qs.length);
-  }
-
-
-    if (sub.test_type === 'psat') {
-    return PSAT_SECTIONS.map(sec => ({
-      name: sec.label,
-      qs: qs.slice(sec.start, sec.end),
-    })).filter(s => s.qs.length);
-  }
-
-  const hasTags = qs.some(q => q.subject);
-  const isSat = sub.test_type === 'sat' || sub.test_type === 'ssat';
-  if (hasTags) {
-    const by = (names: string[]) => qs.filter(q => names.includes(q.subject ?? ''));
-    return isSat
-      ? [
-          { name: 'Reading & Writing', qs: by(['reading', 'ela']) },
-          { name: 'Mathematics',       qs: by(['math']) },
-        ].filter(s => s.qs.length)
-      : [
-          { name: 'Mathematics', qs: by(['math']) },
-          { name: 'ELA',         qs: by(['ela']) },
-          { name: 'Science',     qs: by(['science']) },
-        ].filter(s => s.qs.length);
-  }
-
-  return isSat
-    ? [
-        { name: 'Reading & Writing', qs: qs.slice(0, 10) },
-        { name: 'Mathematics',       qs: qs.slice(10, 20) },
-      ].filter(s => s.qs.length)
-    : [
-        { name: 'Mathematics', qs: qs.slice(0, 10) },
-        { name: 'ELA',         qs: qs.slice(10, 20) },
-        { name: 'Science',     qs: qs.slice(20, 30) },
-      ].filter(s => s.qs.length);
+  return bankReviewSections(
+    sub.test_type,
+    (sub.questions ?? []) as ReviewQuestion[]
+  ).map((s) => ({ name: s.label, qs: s.qs as SubmissionQuestion[] }));
 }
 
 export function isCorrect(q: SubmissionQuestion, answers: Record<string, string>) {
-  return answers?.[q.question] === (q.correctAnswer || q.answer);
+  return isReviewAnswerCorrect(q as ReviewQuestion, answers);
+}
+
+export function studentAnswer(q: SubmissionQuestion, answers: Record<string, string>) {
+  return studentAnswerForReview(q as ReviewQuestion, answers);
 }
 
 export function generateTestSheetPDF(sub: TestSubmission) {
@@ -178,9 +148,9 @@ export function generateTestSheetPDF(sub: TestSubmission) {
     y += 13;
 
     section.qs.forEach((q, i) => {
-      const student = sub.answers?.[q.question];
+      const student = studentAnswer(q, sub.answers ?? {});
       const correct = q.correctAnswer || q.answer || '';
-      const right   = student === correct;
+      const right   = isCorrect(q, sub.answers ?? {});
 
       doc.setFontSize(8.5); doc.setFont('helvetica', 'bold');
       const qLines = doc.splitTextToSize(`${i + 1}. ${stripHtml(q.question)}`, cW - 6);

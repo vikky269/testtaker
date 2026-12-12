@@ -4,9 +4,13 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase, withTimeout } from '@/lib/supabaseClient';
 import { toast } from 'react-hot-toast';
-import { SECTION_TITLE, type SHSATSectionKey } from '@/app/data/shsatConfig';
 import { generateShsatReport } from '@/app/utils/generateShsatReport';
 import SectionBlock from '@/app/components/SectionBlock/SectionBlock';
+import {
+  bankReviewSections,
+  isReviewAnswerCorrect,
+  type ReviewQuestion,
+} from '@/app/utils/bankReviewSections';
 
 interface ShsatSubmission {
   id: string;
@@ -47,27 +51,6 @@ const fmtDate = (d: string) =>
     month: 'short',
     day: 'numeric',
   });
-
-function studentChoice(
-  q: ShsatSubmission['questions'][number],
-  answers: Record<string, string>
-): string | undefined {
-  if (q.id && answers[q.id] != null) return answers[q.id];
-  return answers[q.question];
-}
-
-function isRight(
-  q: ShsatSubmission['questions'][number],
-  answers: Record<string, string>
-): boolean {
-  const given = studentChoice(q, answers);
-  const want = q.correctAnswer || q.answer;
-  if (!given || !want) return false;
-  const g = String(given).trim().match(/^([A-D])\b/i)?.[1]?.toUpperCase();
-  const w = String(want).trim().match(/^([A-D])\b/i)?.[1]?.toUpperCase();
-  if (g && w) return g === w;
-  return given === want || String(given).startsWith(`${want}.`) || String(want).startsWith(`${given}.`);
-}
 
 export default function ShsatReviewPage() {
   const router = useRouter();
@@ -141,29 +124,19 @@ export default function ShsatReviewPage() {
     );
   }
 
-  const allQs = sub.questions ?? [];
-  const hasSections = allQs.some((q) => q.section === 'ela' || q.section === 'math');
-  const sectionKeys: SHSATSectionKey[] = hasSections
-    ? (['ela', 'math'] as const).filter((k) => allQs.some((q) => q.section === k))
-    : (['ela'] as SHSATSectionKey[]);
-
-  const sectionResults = sectionKeys.map((key) => {
-    const qs = hasSections ? allQs.filter((q) => q.section === key) : allQs;
-    const correct = qs.filter((q) => isRight(q, sub.answers ?? {})).length;
-    return {
-      key,
-      label: SECTION_TITLE[key],
-      qs,
-      correct,
-      total: qs.length,
-    };
+  const allQs = (sub.questions ?? []) as ReviewQuestion[];
+  const sectionResults = bankReviewSections('shsat', allQs).map((sec) => {
+    const correct = sec.qs.filter((q) =>
+      isReviewAnswerCorrect(q, sub.answers ?? {})
+    ).length;
+    return { ...sec, correct, total: sec.qs.length };
   });
 
   const totalCorrect = sectionResults.reduce((s, r) => s + r.correct, 0);
   const totalQs = allQs.length || 1;
   const elaScore = sub.ela_score != null ? Math.round(sub.ela_score) : 0;
   const mathScore = sub.math_score != null ? Math.round(sub.math_score) : 0;
-  const elaBlock = sectionResults.find((r) => r.key === 'ela');
+  const elaBlock = sectionResults.find((r) => r.key === 'ela' || r.key === 'all');
   const mathBlock = sectionResults.find((r) => r.key === 'math');
 
   return (
@@ -209,8 +182,8 @@ export default function ShsatReviewPage() {
           <SectionBlock
             key={r.key}
             label={r.label}
-            emoji={r.key === 'ela' ? '📖' : '🔢'}
-            color={r.key === 'ela' ? 'emerald' : 'indigo'}
+            emoji={r.key === 'math' ? '🔢' : '📖'}
+            color={r.key === 'math' ? 'indigo' : 'emerald'}
             questions={r.qs}
             allQuestions={allQs}
             answers={sub.answers ?? {}}

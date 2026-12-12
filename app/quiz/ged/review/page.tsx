@@ -15,11 +15,15 @@ import { toast } from "react-hot-toast";
 import {
   GED_SECTIONS,
   GED_SECTION_LABELS,
-  questionsForGedSection,
   type GEDSectionKey,
 } from "@/app/data/geddata";
 import { generateGedReport } from "@/app/utils/generateGedReport";
 import SectionBlock from "@/app/components/SectionBlock/SectionBlock";
+import {
+  bankReviewSections,
+  isReviewAnswerCorrect,
+  type ReviewQuestion,
+} from "@/app/utils/bankReviewSections";
 
 interface GedSubmission {
   id: string;
@@ -118,26 +122,43 @@ export default function GedReviewPage() {
   );
 
   // ── Compute per-section results from the stored submission ──────────────
-  const sectionResults = GED_SECTIONS.map((sec) => {
-    const qs = questionsForGedSection(sub.questions ?? [], sec.key);
-    const correct = qs.filter((q: any) => {
-      const given = sub.answers?.[q.question] ?? (q.id ? sub.answers?.[q.id] : undefined);
-      const want = q.correctAnswer || q.answer;
-      if (!given || !want) return false;
-      return given === want || String(given).startsWith(`${want}.`);
-    }).length;
-    return { key: sec.key, label: GED_SECTION_LABELS[sec.key], qs, correct, total: qs.length };
+  // Prefer section tags so full mocks / practice sets never drop questions.
+  const grouped = bankReviewSections(
+    "ged",
+    (sub.questions ?? []) as ReviewQuestion[]
+  );
+  const sectionResults = (
+    grouped.length
+      ? grouped
+      : GED_SECTIONS.map((sec) => ({
+          key: sec.key,
+          label: GED_SECTION_LABELS[sec.key],
+          qs: [] as ReviewQuestion[],
+        }))
+  ).map((sec) => {
+    const qs = sec.qs;
+    const correct = qs.filter((q) =>
+      isReviewAnswerCorrect(q, sub.answers ?? {})
+    ).length;
+    return {
+      key: sec.key as GEDSectionKey | string,
+      label: sec.label,
+      qs,
+      correct,
+      total: qs.length,
+    };
   });
 
   const totalCorrect = sectionResults.reduce((s, r) => s + r.correct, 0);
   const totalQuestions = sectionResults.reduce((s, r) => s + r.total, 0);
   const overall = sub.overall_score != null ? Math.round(sub.overall_score) : (totalQuestions ? Math.round((totalCorrect / totalQuestions) * 100) : 0);
 
-  const scoreOf = (key: GEDSectionKey) =>
+  const scoreOf = (key: string) =>
     key === "math" ? sub.math_score
     : key === "rla" ? sub.ela_score
     : key === "science" ? sub.science_score
-    : sub.social_studies_score;
+    : key === "social" ? sub.social_studies_score
+    : null;
 
   const statsStrip = [
     { label: "Score", val: `${overall}%`, cls: "text-gray-800" },
@@ -175,16 +196,18 @@ export default function GedReviewPage() {
 
         {/* ── SCORE CARDS — 4 sections ── */}
         <div className="grid grid-cols-2 gap-4 mb-8">
-          {sectionResults.map((r) => {
-            const taken = r.total > 0;
+          {GED_SECTIONS.map((sec) => {
+            const r = sectionResults.find((x) => x.key === sec.key);
+            const taken = (r?.total ?? 0) > 0;
+            const stored = scoreOf(sec.key);
             const score = taken
-              ? (scoreOf(r.key) != null
-                  ? Math.round(scoreOf(r.key)!)
-                  : Math.round((r.correct / r.total) * 100))
+              ? (stored != null
+                  ? Math.round(stored)
+                  : Math.round(((r?.correct ?? 0) / (r?.total ?? 1)) * 100))
               : null;
             return (
               <div
-                key={r.key}
+                key={sec.key}
                 className={`bg-white rounded-2xl border shadow-sm p-5 text-center transition-transform duration-200 ${
                   taken
                     ? "border-gray-100 hover:-translate-y-1 cursor-pointer"
@@ -196,14 +219,14 @@ export default function GedReviewPage() {
                     taken ? "bg-[#f0fce8]" : "bg-gray-100"
                   }`}
                 >
-                  {SECTION_EMOJI[r.key]}
+                  {SECTION_EMOJI[sec.key]}
                 </div>
                 <p
                   className={`text-xs font-extrabold uppercase tracking-widest mb-1 ${
                     taken ? "text-[#5a8508]" : "text-gray-400"
                   }`}
                 >
-                  {r.label}
+                  {GED_SECTION_LABELS[sec.key]}
                 </p>
                 {taken ? (
                   <>
@@ -251,8 +274,8 @@ export default function GedReviewPage() {
             <SectionBlock
               key={r.key}
               label={r.label}
-              emoji={SECTION_EMOJI[r.key]}
-              color={SECTION_COLOR[r.key]}
+              emoji={SECTION_EMOJI[r.key as GEDSectionKey] || "📝"}
+              color={SECTION_COLOR[r.key as GEDSectionKey] || "green"}
               questions={r.qs}
               allQuestions={sub.questions ?? []}
               answers={sub.answers ?? {}}

@@ -10,7 +10,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase, withTimeout } from '@/lib/supabaseClient';
 import { toast } from 'react-hot-toast';
 import {
-  generateTestSheetPDF, splitSections, isCorrect,
+  generateTestSheetPDF, splitSections, isCorrect, studentAnswer,
   type TestSubmission,
 } from '@/app/utils/TestSheet';
 // Performance report — the SAME generator the review page uses.
@@ -246,11 +246,11 @@ const handleDownloadReport = (sub: TestSubmission) => {
                 </h2>
                 <div className="space-y-2.5">
                   {section.qs.map((q, i) => {
-                    const student = selected.answers?.[q.question];
+                    const student = studentAnswer(q, selected.answers ?? {});
                     const correct = q.correctAnswer || q.answer || '';
-                    const right   = student === correct;
+                    const right   = isCorrect(q, selected.answers ?? {});
                     return (
-                      <div key={i}
+                      <div key={(q as { id?: string }).id || i}
                         className={`bg-white rounded-xl border p-4 ${right ? 'border-green-200' : 'border-red-200'}`}>
                         <div className="flex items-start gap-2.5">
                           <span className={`flex-shrink-0 w-6 h-6 rounded-full text-white text-xs font-bold flex items-center justify-center mt-0.5

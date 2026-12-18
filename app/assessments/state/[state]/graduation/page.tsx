@@ -5,21 +5,16 @@ import { useEffect } from 'react';
 import StateShell, { ChoiceTile } from '../../_components/StateShell';
 import {
   banksForPath,
+  bankToSlug,
   pathTitle,
-  type StateCode,
+  parseStateCode,
   STATE_LABELS,
 } from '@/app/data/stateCatalog';
-
-function parseState(raw: string | undefined): StateCode | null {
-  const u = (raw || '').toUpperCase();
-  if (u === 'NY' || u === 'NJ' || u === 'MD') return u;
-  return null;
-}
 
 export default function StateGraduationPage() {
   const params = useParams();
   const router = useRouter();
-  const state = parseState(typeof params?.state === 'string' ? params.state : undefined);
+  const state = parseStateCode(typeof params?.state === 'string' ? params.state : undefined);
 
   useEffect(() => {
     if (!state) router.replace('/assessments/state');
@@ -51,7 +46,7 @@ export default function StateGraduationPage() {
             key={b.bank}
             title={b.subject}
             body={`${b.exam} · ${b.bank}`}
-            href={`/assessments/state/setup?bank=${encodeURIComponent(b.bank)}`}
+            href={`/assessments/state/${state.toLowerCase()}/graduation/${bankToSlug(b.bank)}`}
             accent={state}
             icon="grad"
           />

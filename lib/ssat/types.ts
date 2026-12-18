@@ -1,6 +1,6 @@
 export type SsatLevel = "elementary_3" | "elementary_4" | "middle" | "upper";
 export type SsatSubjectKey = "quantitative" | "reading" | "verbal";
-export type SsatMode = "practice" | "mock";
+export type SsatMode = "practice" | "mock" | "diagnostic";
 export type SsatDifficulty = "easy" | "intermediate" | "hard";
 
 /** Form sections: full mock modules or single-block subjects. */
@@ -200,6 +200,47 @@ export const SINGLE_MOCK_TIMER_SECONDS: Record<SsatSubjectKey, number> = {
   quantitative: SINGLE_MOCK.quantitative.minutes * 60,
   reading: SINGLE_MOCK.reading.minutes * 60,
   verbal: SINGLE_MOCK.verbal.minutes * 60,
+};
+
+/** Shorter cross-subject readiness (no writing). Same shape for all levels. */
+export const DIAGNOSTIC_COUNTS: Record<
+  SsatSubjectKey,
+  { subject: SsatSubjectKey; easy: number; intermediate: number; hard: number; total: number; minutes: number }
+> = {
+  quantitative: {
+    subject: "quantitative",
+    easy: 4,
+    intermediate: 4,
+    hard: 4,
+    total: 12,
+    minutes: 15,
+  },
+  reading: {
+    subject: "reading",
+    easy: 5,
+    intermediate: 5,
+    hard: 6,
+    total: 16,
+    minutes: 16,
+  },
+  verbal: {
+    subject: "verbal",
+    easy: 6,
+    intermediate: 6,
+    hard: 8,
+    total: 20,
+    minutes: 12,
+  },
+};
+
+export const DIAGNOSTIC_TIMER_SECONDS: Record<SsatSubjectKey, number> = {
+  quantitative: DIAGNOSTIC_COUNTS.quantitative.minutes * 60,
+  reading: DIAGNOSTIC_COUNTS.reading.minutes * 60,
+  verbal: DIAGNOSTIC_COUNTS.verbal.minutes * 60,
+};
+
+export type SsatDiagnosticOptions = {
+  level: SsatLevel;
 };
 
 export const WRITING_MINUTES: Record<"elementary" | "middle_upper", number> = {

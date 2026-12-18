@@ -1,8 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  DIAGNOSTIC_COUNTS,
   FULL_MOCK_SECTION,
   SINGLE_MOCK,
   splitDifficultyQuota,
+  type ShsatDiagnosticOptions,
   type ShsatDifficulty,
   type ShsatLevel,
   type ShsatMode,
@@ -352,6 +354,43 @@ export async function assemblePracticeForm(
     },
     { [section]: picked },
     [section]
+  );
+}
+
+export async function assembleDiagnosticForm(
+  admin: SupabaseClient,
+  userId: string,
+  opts: ShsatDiagnosticOptions
+) {
+  const excludeIds = await priorExcludeIds(admin, userId);
+  const level = opts.level;
+  const order: ShsatSectionKey[] = ["ela", "math"];
+  const bySection: Partial<Record<ShsatSectionKey, PoolRow[]>> = {};
+
+  for (const section of order) {
+    const mod = DIAGNOSTIC_COUNTS[section];
+    const pool = await loadSubjectPool(admin, level, mod.subject);
+    bySection[section] = await pickWithQuota(
+      pool,
+      {
+        easy: mod.easy,
+        intermediate: mod.intermediate,
+        hard: mod.hard,
+        total: mod.total,
+      },
+      excludeIds,
+      { keepGroups: section === "ela" }
+    );
+    for (const row of bySection[section]!) excludeIds.add(row.question_id);
+  }
+
+  return insertForm(
+    admin,
+    userId,
+    "diagnostic",
+    { level, scope: "diagnostic", modules: DIAGNOSTIC_COUNTS, expectedCount: 40 },
+    bySection,
+    order
   );
 }
 

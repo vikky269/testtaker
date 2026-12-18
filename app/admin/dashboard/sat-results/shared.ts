@@ -25,15 +25,17 @@ export interface SatSubmission {
   durations: any;
 }
 
-export function submissionMode(sub: SatSubmission): 'practice' | 'mock' {
+export function submissionMode(sub: SatSubmission): 'diagnostic' | 'practice' | 'mock' {
   const raw = sub.durations?.assessment_mode || sub.durations?.mode;
   if (raw === 'practice') return 'practice';
+  if (raw === 'diagnostic') return 'diagnostic';
   return 'mock';
 }
 
 export function modeLabel(sub: SatSubmission): string {
   const mode = submissionMode(sub);
   if (mode === 'practice') return 'Practice';
+  if (mode === 'diagnostic') return 'Diagnostic';
   const scope = sub.durations?.mock_scope;
   if (scope === 'full') return 'Full Mock';
   if (scope === 'single') return 'Mock';

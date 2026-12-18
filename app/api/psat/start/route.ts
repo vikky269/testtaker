@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { requireUser } from "@/lib/psat/auth";
-import { assembleMockForm, assemblePracticeForm } from "@/lib/psat/assembleForm";
+import {
+  assembleDiagnosticForm,
+  assembleMockForm,
+  assemblePracticeForm,
+} from "@/lib/psat/assembleForm";
 import { loadFormQuestions } from "@/lib/psat/formPayload";
 import {
+  DIAGNOSTIC_TIMER_SECONDS,
   FULL_MOCK_TIMER_SECONDS,
   SINGLE_MOCK_TIMER_SECONDS,
   type PsatLevel,
@@ -29,8 +34,17 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json().catch(() => ({}));
     const forceFresh = body?.fresh === true;
-    const mode: PsatMode = body?.mode === "practice" ? "practice" : "mock";
-    const level = (body?.level || body?.practice?.level || body?.mock?.level || "psat_10") as PsatLevel;
+    const mode: PsatMode =
+      body?.mode === "practice"
+        ? "practice"
+        : body?.mode === "diagnostic"
+          ? "diagnostic"
+          : "mock";
+    const level = (body?.level ||
+      body?.practice?.level ||
+      body?.mock?.level ||
+      body?.diagnostic?.level ||
+      "psat_10") as PsatLevel;
 
     const admin = getSupabaseAdmin();
 
@@ -107,6 +121,8 @@ export async function POST(req: NextRequest) {
           difficulties: body?.practice?.difficulties || [],
           timed: practiceTimed,
         });
+      } else if (mode === "diagnostic") {
+        assembled = await assembleDiagnosticForm(admin, user.id, { level });
       } else {
         const scopeRaw = body?.mock?.scope || "full";
         const scope =
@@ -183,6 +199,8 @@ export async function POST(req: NextRequest) {
         const secs = SINGLE_MOCK_TIMER_SECONDS[subject] || 0;
         for (const s of sections) timerSecondsBySection[s] = secs;
       }
+    } else if (resolvedMode === "diagnostic") {
+      timerSecondsBySection = { ...DIAGNOSTIC_TIMER_SECONDS };
     } else {
       const count = questions.length;
       const secs = practiceTimerSeconds(count, practiceTimed);

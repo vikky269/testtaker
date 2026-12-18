@@ -1,6 +1,6 @@
 'use client';
 
-// Admin review of PSAT submissions (practice / mock) — actions modal routes to detail page.
+// Admin review of PSAT submissions (diagnostic / practice / mock) — actions modal routes to detail page.
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -17,7 +17,7 @@ import {
   type PsatSubmission,
 } from './shared';
 
-type PsatModeFilter = 'all' | 'practice' | 'mock';
+type PsatModeFilter = 'all' | 'diagnostic' | 'practice' | 'mock';
 
 export default function PsatResultsPage() {
   const router = useRouter();
@@ -31,7 +31,7 @@ export default function PsatResultsPage() {
   const [deleting, setDeleting] = useState(false);
 
   const modeCounts = useMemo(() => {
-    const counts = { practice: 0, mock: 0 };
+    const counts = { diagnostic: 0, practice: 0, mock: 0 };
     for (const s of subs) counts[submissionMode(s)] += 1;
     return counts;
   }, [subs]);
@@ -106,7 +106,7 @@ export default function PsatResultsPage() {
       <div className="mb-6">
         <h1 className="text-2xl font-bold text-gray-900">PSAT Assessments</h1>
         <p className="text-sm text-gray-500 mt-1">
-          All PSAT practice and mock submissions. Full Mocks are archived here only — they do not appear in
+          All PSAT diagnostic, practice, and mock submissions. Archived here only — they do not appear in
           Pending Evaluations.
         </p>
       </div>
@@ -115,6 +115,10 @@ export default function PsatResultsPage() {
         <div className="bg-white rounded-2xl p-4 text-center border border-gray-100">
           <p className="text-2xl font-extrabold text-gray-800">{subs.length}</p>
           <p className="text-xs text-gray-400 mt-0.5">Total</p>
+        </div>
+        <div className="bg-white rounded-2xl p-4 text-center border border-gray-100">
+          <p className="text-2xl font-extrabold text-gray-800">{modeCounts.diagnostic}</p>
+          <p className="text-xs text-gray-400 mt-0.5">Diagnostic</p>
         </div>
         <div className="bg-white rounded-2xl p-4 text-center border border-gray-100">
           <p className="text-2xl font-extrabold text-gray-800">{modeCounts.practice}</p>
@@ -153,6 +157,7 @@ export default function PsatResultsPage() {
           {(
             [
               ['all', 'All'],
+              ['diagnostic', 'Diagnostic'],
               ['practice', 'Practice'],
               ['mock', 'Mock'],
             ] as const

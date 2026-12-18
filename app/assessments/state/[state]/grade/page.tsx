@@ -7,62 +7,37 @@ import StateShell, { ChoiceTile } from '../../_components/StateShell';
 import {
   banksForGrade,
   gradesForState,
-  type StateCode,
+  parseStateCode,
+  pathTitle,
   STATE_LABELS,
 } from '@/app/data/stateCatalog';
-
-function parseState(raw: string | undefined): StateCode | null {
-  const u = (raw || '').toUpperCase();
-  if (u === 'NY' || u === 'NJ' || u === 'MD') return u;
-  return null;
-}
 
 function GradePickerInner() {
   const params = useParams();
   const search = useSearchParams();
   const router = useRouter();
-  const state = parseState(typeof params?.state === 'string' ? params.state : undefined);
-  const gradeParam = search.get('g');
-  const gradeNum = gradeParam ? Number(gradeParam) : null;
+  const state = parseStateCode(typeof params?.state === 'string' ? params.state : undefined);
+  const legacyG = search.get('g');
 
   useEffect(() => {
-    if (!state) router.replace('/assessments/state');
-  }, [state, router]);
+    if (!state) {
+      router.replace('/assessments/state');
+      return;
+    }
+    // Legacy ?g=5 → path /grade/5
+    if (legacyG && Number(legacyG) > 0) {
+      router.replace(`/assessments/state/${state.toLowerCase()}/grade/${legacyG}`);
+    }
+  }, [state, router, legacyG]);
 
   if (!state) return null;
+  if (legacyG && Number(legacyG) > 0) return null;
 
   const grades = gradesForState(state);
 
-  if (gradeNum && grades.includes(gradeNum)) {
-    const banks = banksForGrade(state, gradeNum);
-    return (
-      <StateShell
-        title={`Grade ${gradeNum}`}
-        subtitle={`${STATE_LABELS[state]} · Choose a subject`}
-        backHref={`/assessments/state/${state.toLowerCase()}/grade`}
-        backLabel="All grades"
-        eyebrow={`${STATE_LABELS[state]} · By grade`}
-        accent={state}
-      >
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-          {banks.map((b) => (
-            <ChoiceTile
-              key={b.bank}
-              title={b.subject}
-              body={`${b.exam} · ${b.bank}`}
-              href={`/assessments/state/setup?bank=${encodeURIComponent(b.bank)}`}
-              accent={state}
-              icon="book"
-            />
-          ))}
-        </div>
-      </StateShell>
-    );
-  }
-
   return (
     <StateShell
-      title="By grade"
+      title={pathTitle(state, 'grade')}
       subtitle={`${STATE_LABELS[state]} · Pick a grade to see available subjects`}
       backHref={`/assessments/state/${state.toLowerCase()}`}
       backLabel={STATE_LABELS[state]}
@@ -73,13 +48,14 @@ function GradePickerInner() {
         {grades.map((g) => {
           const subjects = banksForGrade(state, g)
             .map((b) => b.subject)
+            .filter((v, i, a) => a.indexOf(v) === i)
             .join(' · ');
           return (
             <ChoiceTile
               key={g}
               title={`Grade ${g}`}
               body={subjects}
-              href={`/assessments/state/${state.toLowerCase()}/grade?g=${g}`}
+              href={`/assessments/state/${state.toLowerCase()}/grade/${g}`}
               accent={state}
               art={`G${g}`}
             />
@@ -104,7 +80,7 @@ export default function StateGradePage() {
     <Suspense
       fallback={
         <div className="min-h-screen flex items-center justify-center text-sm text-gray-500">
-          Loading…
+          Loading grades…
         </div>
       }
     >

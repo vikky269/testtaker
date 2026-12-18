@@ -1,10 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  DIAGNOSTIC_COUNTS,
   ELEMENTARY_FULL_MOCK,
   MIDDLE_UPPER_FULL_MOCK,
   SINGLE_MOCK,
   isElementaryLevel,
   splitDifficultyQuota,
+  type SsatDiagnosticOptions,
   type SsatDifficulty,
   type SsatLevel,
   type SsatMode,
@@ -391,6 +393,60 @@ export async function assemblePracticeForm(
     },
     { [section]: picked },
     [section]
+  );
+}
+
+export async function assembleDiagnosticForm(
+  admin: SupabaseClient,
+  userId: string,
+  opts: SsatDiagnosticOptions
+) {
+  const excludeIds = await priorExcludeIds(admin, userId);
+  const level = opts.level;
+  const order = ["quantitative", "reading", "verbal"] as const;
+  const bySection: Partial<Record<SsatSectionKey, PoolRow[]>> = {};
+
+  for (const section of order) {
+    const mod = DIAGNOSTIC_COUNTS[section];
+    if (section === "verbal") {
+      bySection[section] = await pickVerbalBalanced(
+        admin,
+        level,
+        mod.total,
+        excludeIds,
+        { synonyms: 10, analogies: 10 }
+      );
+    } else {
+      const pool = await loadSubjectPool(admin, level, mod.subject);
+      bySection[section] = await pickWithQuota(
+        admin,
+        pool,
+        {
+          easy: mod.easy,
+          intermediate: mod.intermediate,
+          hard: mod.hard,
+          total: mod.total,
+        },
+        excludeIds,
+        { keepGroups: section === "reading" }
+      );
+      for (const row of bySection[section]!) excludeIds.add(row.question_id);
+    }
+  }
+
+  return insertForm(
+    admin,
+    userId,
+    "diagnostic",
+    {
+      level,
+      scope: "diagnostic",
+      modules: DIAGNOSTIC_COUNTS,
+      includeWriting: false,
+      expectedCount: 48,
+    },
+    bySection,
+    [...order]
   );
 }
 

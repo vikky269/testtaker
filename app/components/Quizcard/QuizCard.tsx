@@ -97,7 +97,7 @@ function QuizCard({
   const [gedMockSection, setGedMockSection] = useState<"all" | "math" | "rla" | "science" | "social">("all");
   const [gedLaunchQuery, setGedLaunchQuery] = useState("");
   const [showPSatIntro, setShowPSatIntro] = useState(false);
-  const [psatMode, setPsatMode] = useState<"practice" | "mock">("mock");
+  const [psatMode, setPsatMode] = useState<"practice" | "mock" | "diagnostic">("mock");
   const [psatConfigStep, setPsatConfigStep] = useState<"mode" | "config">("mode");
   const [psatLevel, setPsatLevel] = useState<"psat_8_9" | "psat_10" | "psat_nmsqt">("psat_10");
   const [psatPracticeSubject, setPsatPracticeSubject] = useState<"math" | "rw">("math");
@@ -107,7 +107,7 @@ function QuizCard({
   const [psatMockScope, setPsatMockScope] = useState<"full" | "math" | "rw">("full");
   const [psatLaunchQuery, setPsatLaunchQuery] = useState("");
   const [showSsatIntro, setShowSsatIntro] = useState(false);
-  const [ssatMode, setSsatMode] = useState<"practice" | "mock">("mock");
+  const [ssatMode, setSsatMode] = useState<"practice" | "mock" | "diagnostic">("mock");
   const [ssatConfigStep, setSsatConfigStep] = useState<"mode" | "config">("mode");
   const [ssatLevel, setSsatLevel] = useState<"elementary_3" | "elementary_4" | "middle" | "upper">("middle");
   const [ssatPracticeSubject, setSsatPracticeSubject] = useState<"quantitative" | "reading" | "verbal">("quantitative");
@@ -116,8 +116,9 @@ function QuizCard({
   const [ssatPracticeDifficulty, setSsatPracticeDifficulty] = useState<"all" | "easy" | "intermediate" | "hard">("all");
   const [ssatMockScope, setSsatMockScope] = useState<"full" | "quantitative" | "reading" | "verbal">("full");
   const [ssatLaunchQuery, setSsatLaunchQuery] = useState("");
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [showShsatIntro, setShowShsatIntro] = useState(false);
-  const [shsatMode, setShsatMode] = useState<"practice" | "mock">("mock");
+  const [shsatMode, setShsatMode] = useState<"practice" | "mock" | "diagnostic">("mock");
   const [shsatConfigStep, setShsatConfigStep] = useState<"mode" | "config">("mode");
   const [shsatLevel, setShsatLevel] = useState<"grade_8" | "grade_9">("grade_8");
   const [shsatPracticeSubject, setShsatPracticeSubject] = useState<"math" | "ela">("math");
@@ -128,7 +129,7 @@ function QuizCard({
   const [shsatStartSubject, setShsatStartSubject] = useState<"ela" | "math">("ela");
   const [shsatLaunchQuery, setShsatLaunchQuery] = useState("");
   const [showSatIntro, setShowSatIntro] = useState(false);
-  const [satMode, setSatMode] = useState<"practice" | "mock">("mock");
+  const [satMode, setSatMode] = useState<"practice" | "mock" | "diagnostic">("mock");
   const [satConfigStep, setSatConfigStep] = useState<"mode" | "config">("mode");
   const [satPracticeSubject, setSatPracticeSubject] = useState<"math" | "rw">("math");
   const [satPracticeCount, setSatPracticeCount] = useState(20);
@@ -157,6 +158,9 @@ function QuizCard({
         psatPracticeDifficulty === "all" ? "" : `&difficulties=${psatPracticeDifficulty}`;
       return `?mode=practice&level=${psatLevel}&subject=${psatPracticeSubject}&count=${psatPracticeCount}&timed=${psatPracticeTimed ? "1" : "0"}${diffs}&fresh=1`;
     }
+    if (psatMode === "diagnostic") {
+      return `?mode=diagnostic&level=${psatLevel}&fresh=1`;
+    }
     return `?mode=mock&level=${psatLevel}&scope=${psatMockScope}&fresh=1`;
   };
 
@@ -166,6 +170,9 @@ function QuizCard({
         ssatPracticeDifficulty === "all" ? "" : `&difficulties=${ssatPracticeDifficulty}`;
       return `?mode=practice&level=${ssatLevel}&subject=${ssatPracticeSubject}&count=${ssatPracticeCount}&timed=${ssatPracticeTimed ? "1" : "0"}${diffs}&fresh=1`;
     }
+    if (ssatMode === "diagnostic") {
+      return `?mode=diagnostic&level=${ssatLevel}&fresh=1`;
+    }
     return `?mode=mock&level=${ssatLevel}&scope=${ssatMockScope}&writing=1&fresh=1`;
   };
 
@@ -174,6 +181,9 @@ function QuizCard({
       const diffs =
         shsatPracticeDifficulty === "all" ? "" : `&difficulties=${shsatPracticeDifficulty}`;
       return `?mode=practice&level=${shsatLevel}&subject=${shsatPracticeSubject}&count=${shsatPracticeCount}&timed=${shsatPracticeTimed ? "1" : "0"}${diffs}&fresh=1`;
+    }
+    if (shsatMode === "diagnostic") {
+      return `?mode=diagnostic&level=${shsatLevel}&fresh=1`;
     }
     const start =
       shsatMockScope === "full" ? `&startSubject=${shsatStartSubject}` : "";
@@ -185,6 +195,9 @@ function QuizCard({
       const diffs =
         satPracticeDifficulty === "all" ? "" : `&difficulties=${satPracticeDifficulty}`;
       return `?mode=practice&level=digital_sat&subject=${satPracticeSubject}&count=${satPracticeCount}&timed=${satPracticeTimed ? "1" : "0"}${diffs}&fresh=1`;
+    }
+    if (satMode === "diagnostic") {
+      return `?mode=diagnostic&level=digital_sat&fresh=1`;
     }
     return `?mode=mock&level=digital_sat&scope=${satMockScope}&fresh=1`;
   };
@@ -286,82 +299,108 @@ function QuizCard({
 
  // const diffCls = DIFFICULTY_COLOR[difficulty] ?? "bg-gray-100 text-gray-600";
 
+  const startLabel = ctaLabel || (comingSoon ? "Coming soon" : "Start Quiz");
+
   return (
     <>
-      {/* ── Card ── */}
-      <div className="cursor-pointer group bg-white rounded-2xl overflow-hidden border border-gray-100 shadow-sm
-                      hover:shadow-lg hover:-translate-y-1 transition-all duration-300 flex flex-col">
-
+      {/* ── Card: face = title + CTA; hover/tap = details (programs-style) ── */}
+      <div
+        className="group relative cursor-pointer bg-white rounded-2xl overflow-hidden border border-gray-100 shadow-sm
+                   hover:shadow-xl hover:border-[#7FB509]/40 hover:-translate-y-1
+                   transition-all duration-300 ease-out flex flex-col min-h-[300px]"
+        onClick={() => setDetailsOpen((v) => !v)}
+        onMouseLeave={() => setDetailsOpen(false)}
+      >
         {/* Cover image */}
         <div className="relative h-44 w-full overflow-hidden bg-gray-100">
           <Image
             src={imageSrc}
             alt={title}
             fill
-            className="object-cover group-hover:scale-105 transition-transform duration-500"
+            className="object-cover group-hover:scale-110 transition-transform duration-500 ease-out"
             priority
           />
-          {/* Difficulty badge */}
-          {/* <span className={`absolute top-3 right-3 text-xs font-bold px-2.5 py-1 rounded-full shadow-sm ${diffCls}`}>
-            {difficulty}
-          </span> */}
+          <div className="absolute inset-0 bg-gradient-to-t from-black/25 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
         </div>
 
-        {/* Content */}
-        <div className="flex flex-col flex-1 p-5 gap-3">
+        {/* Card face */}
+        <div className="flex flex-col flex-1 p-5 gap-4">
           <h3 className="text-base font-bold text-gray-900 leading-snug line-clamp-2">{title}</h3>
-
-          {/* Meta row */}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500">
-            {level ? (
-              <>
-                <span className="flex items-center gap-1">
-                  <Star className="w-3.5 h-3.5 text-[#7FB509]" />{level}
-                </span>
-                <span className="text-gray-300">|</span>
-              </>
-            ) : null}
-            <span>{category}</span>
-          </div>
-
-          {description ? (
-            <p className="text-xs leading-relaxed text-gray-500 line-clamp-3">
-              {description}
-            </p>
-          ) : null}
-
-          {/* Stats */}
-          <div className="flex items-center gap-4 text-xs text-gray-400 mt-auto">
-            <span className="flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5" />{time}
-            </span>
-            {questions > 0 ? (
-              <span className="flex items-center gap-1.5">
-                <FileText className="w-3.5 h-3.5" />
-                {questions} Questions
-              </span>
-            ) : (
-              <span className="flex items-center gap-1.5">
-                <FileText className="w-3.5 h-3.5" />
-                Choose your set
-              </span>
-            )}
-          </div>
-
-          {/* Divider */}
-          <hr className="border-gray-100" />
-
-          {/* CTA */}
           <button
-            onClick={() => handleTestClick(id)}
-            className={`w-full flex items-center justify-center gap-2 py-2.5 text-sm font-bold rounded-xl transition-all duration-200 cursor-pointer
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleTestClick(id);
+            }}
+            className={`mt-auto w-full flex items-center justify-center gap-2 py-2.5 text-sm font-bold rounded-xl transition-all duration-200 cursor-pointer
               ${
                 comingSoon
                   ? "border-2 border-gray-200 text-gray-500 bg-gray-50 hover:bg-gray-100"
                   : "border-2 border-[#7FB509] text-[#7FB509] hover:bg-[#7FB509] hover:text-white"
               }`}
           >
-            {ctaLabel || (comingSoon ? "Coming soon" : "Start Quiz")}{" "}
+            {startLabel}
+            {!comingSoon && <ChevronRight className="w-4 h-4" />}
+          </button>
+        </div>
+
+        {/* Details overlay — hover (desktop) / tap (mobile) */}
+        <div
+          className={`absolute inset-0 bg-[#3a5a14]/[0.92] text-white p-5 flex flex-col
+                      transition-all duration-300 ease-out
+                      ${
+                        detailsOpen
+                          ? "opacity-100 translate-y-0 pointer-events-auto"
+                          : "opacity-0 translate-y-3 pointer-events-none"
+                      }
+                      group-hover:opacity-100 group-hover:translate-y-0 group-hover:pointer-events-auto`}
+        >
+          <h3 className="text-base font-bold leading-snug mb-2">{title}</h3>
+
+          {(level || category) && (
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-white/70 mb-3">
+              {level ? (
+                <span className="inline-flex items-center gap-1">
+                  <Star className="w-3 h-3 text-[#7FB509]" />
+                  {level}
+                </span>
+              ) : null}
+              {level && category ? <span className="text-white/30">·</span> : null}
+              {category ? <span>{category}</span> : null}
+            </div>
+          )}
+
+          {description ? (
+            <p className="text-[12px] text-white/80 leading-relaxed mb-4 line-clamp-5">
+              {description}
+            </p>
+          ) : null}
+
+          <div className="flex flex-wrap items-center gap-3 text-[11px] text-white/65 mb-4">
+            <span className="inline-flex items-center gap-1.5">
+              <Clock className="w-3.5 h-3.5 text-[#7FB509]" />
+              {time}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <FileText className="w-3.5 h-3.5 text-[#7FB509]" />
+              {questions > 0 ? `${questions} Questions` : "Choose your set"}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              handleTestClick(id);
+            }}
+            className={`mt-auto w-full flex items-center justify-center gap-2 py-2.5 text-sm font-bold rounded-xl transition-all duration-200 cursor-pointer
+              ${
+                comingSoon
+                  ? "bg-white/10 text-white/70 border border-white/20"
+                  : "bg-[#7FB509] text-[#1a2e05] hover:bg-[#8fc61a]"
+              }`}
+          >
+            {startLabel}
             {!comingSoon && <ChevronRight className="w-4 h-4" />}
           </button>
         </div>
@@ -548,7 +587,9 @@ function QuizCard({
                   ? "SSAT Assessment"
                   : ssatMode === "practice"
                     ? "Practice setup"
-                    : "Mock SSAT setup"}
+                    : ssatMode === "diagnostic"
+                      ? "Diagnostic setup"
+                      : "Mock SSAT setup"}
               </h2>
             </div>
             <div className="px-6 py-5">
@@ -557,6 +598,7 @@ function QuizCard({
                   <p className="text-sm text-gray-500 mb-4">Choose how you want to practice (MCQ + optional writing):</p>
                   <div className="space-y-2.5 mb-5">
                     {[
+                      { id: "diagnostic" as const, title: "Diagnostic", desc: "Shorter cross-subject readiness (~48 Q: Quant + Reading + Verbal) · timed · no writing sample" },
                       { id: "practice" as const, title: "Practice", desc: "10–50 questions in Quantitative, Reading, or Verbal · optional timer · feedback after each answer" },
                       { id: "mock" as const, title: "Mock SSAT", desc: "Full Mock by level (Elementary 88 Q / Middle–Upper 150 Q) or single subject · timed sections · writing sample" },
                     ].map((m) => (
@@ -651,6 +693,11 @@ function QuizCard({
                       </label>
                     </div>
                   )}
+                  {ssatMode === "diagnostic" && (
+                    <p className="text-sm text-gray-500 mb-5">
+                      Cross-subject readiness: Quantitative (12), Reading (16), and Verbal (20). Timed sections · no writing sample.
+                    </p>
+                  )}
                   {ssatMode === "mock" && (
                     <div className="mb-5">
                       <p className="text-sm text-gray-500 mb-3">
@@ -725,7 +772,9 @@ function QuizCard({
                   ? "PSAT Assessment"
                   : psatMode === "practice"
                     ? "Practice setup"
-                    : "Mock PSAT setup"}
+                    : psatMode === "diagnostic"
+                      ? "Diagnostic setup"
+                      : "Mock PSAT setup"}
               </h2>
             </div>
             <div className="px-6 py-5">
@@ -734,6 +783,7 @@ function QuizCard({
                   <p className="text-sm text-gray-500 mb-4">Choose how you want to practice (MCQ only):</p>
                   <div className="space-y-2.5 mb-5">
                     {[
+                      { id: "diagnostic" as const, title: "Diagnostic", desc: "Shorter cross-subject readiness (~30 Q: R&W + Math) · timed" },
                       { id: "practice" as const, title: "Practice", desc: "10–50 questions in Math or Reading & Writing · optional timer · feedback after each answer" },
                       { id: "mock" as const, title: "Mock PSAT", desc: "Official Full Mock (98 Q) or Math-only / R&W-only · timed modules" },
                     ].map((m) => (
@@ -826,6 +876,11 @@ function QuizCard({
                       </label>
                     </div>
                   )}
+                  {psatMode === "diagnostic" && (
+                    <p className="text-sm text-gray-500 mb-5">
+                      Cross-subject readiness: Reading &amp; Writing (16) and Math (14). Timed sections.
+                    </p>
+                  )}
                   {psatMode === "mock" && (
                     <div className="mb-5">
                       <p className="text-sm text-gray-500 mb-3">
@@ -897,7 +952,9 @@ function QuizCard({
                   ? "Digital SAT Assessment"
                   : satMode === "practice"
                     ? "Practice setup"
-                    : "Mock SAT setup"}
+                    : satMode === "diagnostic"
+                      ? "Diagnostic setup"
+                      : "Mock SAT setup"}
               </h2>
             </div>
             <div className="px-6 py-5">
@@ -906,6 +963,7 @@ function QuizCard({
                   <p className="text-sm text-gray-500 mb-4">Choose how you want to practice (MCQ only):</p>
                   <div className="space-y-2.5 mb-5">
                     {[
+                      { id: "diagnostic" as const, title: "Diagnostic", desc: "Shorter cross-subject readiness (~30 Q: R&W + Math) · timed" },
                       { id: "practice" as const, title: "Practice", desc: "10–50 questions in Math or Reading & Writing · optional timer · feedback after each answer" },
                       { id: "mock" as const, title: "Mock SAT", desc: "Full Mock (98 Q across four modules) or Math-only / R&W-only · timed modules" },
                     ].map((m) => (
@@ -938,6 +996,11 @@ function QuizCard({
                 </>
               ) : (
                 <>
+                  {satMode === "diagnostic" && (
+                    <p className="text-sm text-gray-500 mb-5">
+                      Cross-subject readiness: Reading &amp; Writing (16) and Math (14). Timed sections · Digital SAT.
+                    </p>
+                  )}
                   {satMode === "practice" && (
                     <div className="space-y-4 mb-5">
                       <div>
@@ -1054,7 +1117,9 @@ function QuizCard({
                   ? "SHSAT Assessment"
                   : shsatMode === "practice"
                     ? "Practice setup"
-                    : "Mock SHSAT setup"}
+                    : shsatMode === "diagnostic"
+                      ? "Diagnostic setup"
+                      : "Mock SHSAT setup"}
               </h2>
             </div>
             <div className="px-6 py-5 overflow-y-auto">
@@ -1064,6 +1129,7 @@ function QuizCard({
                   <div className="space-y-2.5 mb-5">
                     {(
                       [
+                        { id: "diagnostic" as const, title: "Diagnostic", desc: "Shorter cross-subject readiness (~40 Q: 20 ELA + 20 Math) · timed" },
                         { id: "practice" as const, title: "Practice", desc: "10–50 questions · one subject · optional timer · instant feedback" },
                         { id: "mock" as const, title: "Mock SHSAT", desc: "Full Mock 100 Q (50 ELA + 50 Math, 90 min each) or single subject · timed" },
                       ] as const
@@ -1114,6 +1180,11 @@ function QuizCard({
                       ))}
                     </div>
                   </div>
+                  {shsatMode === "diagnostic" && (
+                    <p className="text-sm text-gray-500 mb-5">
+                      Cross-subject readiness: ELA (20) and Math (20). Timed sections (~36 min each).
+                    </p>
+                  )}
                   {shsatMode === "practice" && (
                     <div className="space-y-4 mb-5">
                       <div>

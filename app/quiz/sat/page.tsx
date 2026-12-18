@@ -121,7 +121,7 @@ function clearSatDraft(userId: string) {
 
 function clearSatTimerKeys() {
   const sections: SatSectionKey[] = ["rw1", "rw2", "math1", "math2", "math", "rw"];
-  const modes: SatMode[] = ["practice", "mock"];
+  const modes: SatMode[] = ["practice", "mock", "diagnostic"];
   for (const sec of sections) {
     localStorage.removeItem(`quiz-end-time-sat-${sec}`);
     localStorage.removeItem(`quiz-timer-budget-sat-${sec}`);
@@ -285,7 +285,12 @@ export default function SatQuizPage() {
 
       const startBody: Record<string, unknown> = {
         fresh,
-        mode: mode === "practice" ? "practice" : "mock",
+        mode:
+          mode === "practice"
+            ? "practice"
+            : mode === "diagnostic"
+              ? "diagnostic"
+              : "mock",
         level,
       };
       if (mode === "practice") {
@@ -296,6 +301,8 @@ export default function SatQuizPage() {
           timed,
           difficulties,
         };
+      } else if (mode === "diagnostic") {
+        startBody.diagnostic = { level };
       } else {
         startBody.mock = {
           level,
@@ -575,6 +582,7 @@ export default function SatQuizPage() {
 
   const submitModeLabel = () => {
     if (satMode === "practice") return "Practice";
+    if (satMode === "diagnostic") return "Diagnostic";
     return sectionOrder.length > 1 ? "Full Mock" : "Mock";
   };
 
@@ -1168,7 +1176,13 @@ export default function SatQuizPage() {
           isSat={false}
           isGed={true}
           examLabel="SAT"
-          gedMode={satMode === "practice" ? "practice" : "mock"}
+          gedMode={
+            satMode === "practice"
+              ? "practice"
+              : satMode === "diagnostic"
+                ? "diagnostic"
+                : "mock"
+          }
           {...(satMode === "mock" && sectionOrder.length > 1
             ? {
                 gedScores: {

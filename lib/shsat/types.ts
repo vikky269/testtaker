@@ -1,6 +1,6 @@
 export type ShsatLevel = "grade_8" | "grade_9";
 export type ShsatSubjectKey = "math" | "ela";
-export type ShsatMode = "practice" | "mock";
+export type ShsatMode = "practice" | "mock" | "diagnostic";
 export type ShsatDifficulty = "easy" | "intermediate" | "hard";
 export type ShsatSectionKey = "ela" | "math";
 
@@ -88,6 +88,24 @@ export const FULL_MOCK_TIMER_SECONDS: Record<ShsatSectionKey, number> = {
 export const SINGLE_MOCK_TIMER_SECONDS: Record<ShsatSubjectKey, number> = {
   ela: SINGLE_MOCK.ela.minutes * 60,
   math: SINGLE_MOCK.math.minutes * 60,
+};
+
+/** Shorter cross-subject readiness (~40% of full mock). */
+export const DIAGNOSTIC_COUNTS: Record<
+  ShsatSectionKey,
+  { subject: ShsatSubjectKey; easy: number; intermediate: number; hard: number; total: number; minutes: number }
+> = {
+  ela: { subject: "ela", easy: 6, intermediate: 6, hard: 8, total: 20, minutes: 36 },
+  math: { subject: "math", easy: 6, intermediate: 6, hard: 8, total: 20, minutes: 36 },
+};
+
+export const DIAGNOSTIC_TIMER_SECONDS: Record<ShsatSectionKey, number> = {
+  ela: DIAGNOSTIC_COUNTS.ela.minutes * 60,
+  math: DIAGNOSTIC_COUNTS.math.minutes * 60,
+};
+
+export type ShsatDiagnosticOptions = {
+  level: ShsatLevel;
 };
 
 export function splitDifficultyQuota(total: number): {

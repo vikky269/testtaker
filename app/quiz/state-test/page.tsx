@@ -17,6 +17,12 @@ function RedirectInner() {
       nj: 'nj',
       maryland: 'md',
       md: 'md',
+      ohio: 'oh',
+      oh: 'oh',
+      georgia: 'ga',
+      ga: 'ga',
+      texas: 'tx',
+      tx: 'tx',
     };
     const code = map[state];
     if (code) {

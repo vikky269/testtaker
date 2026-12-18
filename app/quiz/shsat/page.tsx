@@ -101,7 +101,7 @@ function clearShsatDraft(userId: string) {
 
 function clearShsatTimerKeys() {
   const sections: ShsatSectionKey[] = ["ela", "math"];
-  const modes: ShsatMode[] = ["practice", "mock"];
+  const modes: ShsatMode[] = ["practice", "mock", "diagnostic"];
   for (const sec of sections) {
     localStorage.removeItem(`quiz-end-time-shsat-${sec}`);
     localStorage.removeItem(`quiz-timer-budget-shsat-${sec}`);
@@ -262,7 +262,12 @@ export default function ShsatQuizPage() {
 
       const startBody: Record<string, unknown> = {
         fresh,
-        mode: mode === "practice" ? "practice" : "mock",
+        mode:
+          mode === "practice"
+            ? "practice"
+            : mode === "diagnostic"
+              ? "diagnostic"
+              : "mock",
         level,
       };
       if (mode === "practice") {
@@ -273,6 +278,8 @@ export default function ShsatQuizPage() {
           timed,
           difficulties,
         };
+      } else if (mode === "diagnostic") {
+        startBody.diagnostic = { level };
       } else {
         startBody.mock = {
           level,
@@ -545,6 +552,7 @@ export default function ShsatQuizPage() {
 
   const submitModeLabel = () => {
     if (shsatMode === "practice") return "Practice";
+    if (shsatMode === "diagnostic") return "Diagnostic";
     return sectionOrder.length > 1 ? "Full Mock" : "Mock";
   };
 
@@ -1135,7 +1143,13 @@ export default function ShsatQuizPage() {
           isSat={false}
           isGed={true}
           examLabel="SHSAT"
-          gedMode={shsatMode === "practice" ? "practice" : "mock"}
+          gedMode={
+            shsatMode === "practice"
+              ? "practice"
+              : shsatMode === "diagnostic"
+                ? "diagnostic"
+                : "mock"
+          }
           gedScores={{
             math: String(shsatScores?.math ?? "0"),
             rla: String(shsatScores?.ela ?? "0"),

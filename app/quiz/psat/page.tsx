@@ -121,7 +121,7 @@ function clearPsatDraft(userId: string) {
 
 function clearPsatTimerKeys() {
   const sections: PsatSectionKey[] = ["rw1", "rw2", "math1", "math2", "math", "rw"];
-  const modes: PsatMode[] = ["practice", "mock"];
+  const modes: PsatMode[] = ["practice", "mock", "diagnostic"];
   for (const sec of sections) {
     localStorage.removeItem(`quiz-end-time-psat-${sec}`);
     localStorage.removeItem(`quiz-timer-budget-psat-${sec}`);
@@ -285,7 +285,12 @@ export default function PsatQuizPage() {
 
       const startBody: Record<string, unknown> = {
         fresh,
-        mode: mode === "practice" ? "practice" : "mock",
+        mode:
+          mode === "practice"
+            ? "practice"
+            : mode === "diagnostic"
+              ? "diagnostic"
+              : "mock",
         level,
       };
       if (mode === "practice") {
@@ -296,6 +301,8 @@ export default function PsatQuizPage() {
           timed,
           difficulties,
         };
+      } else if (mode === "diagnostic") {
+        startBody.diagnostic = { level };
       } else {
         startBody.mock = {
           level,
@@ -575,6 +582,7 @@ export default function PsatQuizPage() {
 
   const submitModeLabel = () => {
     if (psatMode === "practice") return "Practice";
+    if (psatMode === "diagnostic") return "Diagnostic";
     return sectionOrder.length > 1 ? "Full Mock" : "Mock";
   };
 
@@ -1165,7 +1173,13 @@ export default function PsatQuizPage() {
           isSat={false}
           isGed={true}
           examLabel="PSAT"
-          gedMode={psatMode === "practice" ? "practice" : "mock"}
+          gedMode={
+            psatMode === "practice"
+              ? "practice"
+              : psatMode === "diagnostic"
+                ? "diagnostic"
+                : "mock"
+          }
           {...(psatMode === "mock" && sectionOrder.length > 1
             ? {
                 gedScores: {

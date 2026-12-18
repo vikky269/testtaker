@@ -4,22 +4,16 @@ import { useParams, useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import StateShell, { ChoiceTile } from '../_components/StateShell';
 import {
+  parseStateCode,
   pathTitle,
   pathsForState,
-  type StateCode,
   STATE_LABELS,
 } from '@/app/data/stateCatalog';
-
-function parseState(raw: string | undefined): StateCode | null {
-  const u = (raw || '').toUpperCase();
-  if (u === 'NY' || u === 'NJ' || u === 'MD') return u;
-  return null;
-}
 
 export default function StatePathPage() {
   const params = useParams();
   const router = useRouter();
-  const state = parseState(typeof params?.state === 'string' ? params.state : undefined);
+  const state = parseStateCode(typeof params?.state === 'string' ? params.state : undefined);
 
   useEffect(() => {
     if (!state) router.replace('/assessments/state');
@@ -32,7 +26,7 @@ export default function StatePathPage() {
   return (
     <StateShell
       title={STATE_LABELS[state]}
-      subtitle="Which test are you preparing for?"
+      subtitle="Choose the kind of test you are preparing for."
       backHref="/assessments/state"
       backLabel="Choose state"
       eyebrow={`${STATE_LABELS[state]} · paths`}

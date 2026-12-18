@@ -32,7 +32,7 @@ export const ASSESSMENT_CATEGORIES: { id: AssessmentCategoryId; label: string }[
   { id: "specialized", label: "Specialized School Admissions" },
   { id: "hse", label: "High School Equivalency" },
   { id: "ap", label: "Advanced Placement" },
-  { id: "diagnostics", label: "Academic Diagnostics" },
+  { id: "diagnostics", label: "Admission Diagnostic Test" },
 ];
 
 export const quizData: QuizCardProps[] = [
@@ -105,14 +105,14 @@ export const quizData: QuizCardProps[] = [
     id: "state-assessments",
     imageSrc: "/image.png",
     title: "State Assessments",
-    level: "NY · NJ · MD",
+    level: "NY · NJ · MD · OH · GA · TX",
     category: "Grades 3–8 & High School",
     description:
-      "Practice by grade, course or graduation exam. Find New York Regents, New Jersey NJGPA and Maryland assessments.",
+      "Choose your state, grade or course, then practise by subject. Coverage varies by test across six states.",
     time: "Time varies",
     questions: 0,
     filterCategory: "state",
-    ctaLabel: "Choose test",
+    ctaLabel: "Choose state",
     onStart: () => console.log("Opened State Assessments"),
   },
   {

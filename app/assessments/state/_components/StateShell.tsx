@@ -26,6 +26,24 @@ const STATE_ACCENTS: Record<
     badge: 'bg-[#17554e]/10 text-[#17554e]',
     chip: 'bg-[#17554e] text-white',
   },
+  OH: {
+    from: 'from-[#fff1e8]',
+    to: 'to-[#fff8f3]',
+    badge: 'bg-[#b45309]/10 text-[#9a3412]',
+    chip: 'bg-[#c2410c] text-white',
+  },
+  GA: {
+    from: 'from-[#f3e8ff]',
+    to: 'to-[#faf5ff]',
+    badge: 'bg-[#6b21a8]/10 text-[#6b21a8]',
+    chip: 'bg-[#7e22ce] text-white',
+  },
+  TX: {
+    from: 'from-[#e8f4ff]',
+    to: 'to-[#f0f7ff]',
+    badge: 'bg-[#1d4ed8]/10 text-[#1e40af]',
+    chip: 'bg-[#1d4ed8] text-white',
+  },
 };
 
 export default function StateShell({
@@ -42,7 +60,7 @@ export default function StateShell({
   backHref?: string;
   backLabel?: string;
   eyebrow?: string;
-  /** NY | NJ | MD for tinted hero */
+  /** State code for tinted hero */
   accent?: string;
   children: React.ReactNode;
 }) {

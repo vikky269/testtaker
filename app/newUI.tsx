@@ -10,6 +10,7 @@ import {
   type AssessmentCategoryId,
 } from './data/mockdata';
 import {
+  bankSetupHref,
   isNjgpaQuery,
   searchStateBanks,
   STATE_LABELS,
@@ -61,28 +62,22 @@ const newUI = () => {
       <NavHeader onSearch={setQuery} />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-16 pt-4">
-        <div className="flex flex-col gap-2">
-          {[ASSESSMENT_CATEGORIES.slice(0, 4), ASSESSMENT_CATEGORIES.slice(4)].map(
-            (row, rowIdx) => (
-              <div key={rowIdx} className="flex flex-wrap gap-2">
-                {row.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    aria-pressed={category === c.id}
-                    onClick={() => setCategory(c.id)}
-                    className={`px-3.5 py-2 text-xs sm:text-sm font-bold rounded-xl border cursor-pointer transition-colors ${
-                      category === c.id
-                        ? 'border-[#7FB509] bg-[#f0fce8] text-[#5a8508]'
-                        : 'border-gray-200 text-gray-600 hover:bg-gray-50'
-                    }`}
-                  >
-                    {c.label}
-                  </button>
-                ))}
-              </div>
-            )
-          )}
+        <div className="flex flex-wrap items-center gap-3">
+          <label htmlFor="assessment-category" className="sr-only">
+            Assessment category
+          </label>
+          <select
+            id="assessment-category"
+            value={category}
+            onChange={(e) => setCategory(e.target.value as AssessmentCategoryId)}
+            className="min-w-[14rem] max-w-full px-3.5 py-2.5 text-sm font-bold rounded-xl border border-gray-200 bg-white text-gray-700 cursor-pointer focus:outline-none focus:border-[#7FB509] focus:ring-2 focus:ring-[#7FB509]/20"
+          >
+            {ASSESSMENT_CATEGORIES.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </select>
         </div>
 
         {njgpaHint && (
@@ -111,9 +106,7 @@ const newUI = () => {
                 <button
                   key={b.bank}
                   type="button"
-                  onClick={() =>
-                    router.push(`/assessments/state/setup?bank=${encodeURIComponent(b.bank)}`)
-                  }
+                  onClick={() => router.push(bankSetupHref(b))}
                   className="text-xs font-semibold px-3 py-1.5 rounded-full border border-gray-200 hover:border-[#7FB509] hover:bg-[#f0fce8] text-gray-700 cursor-pointer"
                 >
                   {STATE_LABELS[b.state]} · {b.label}

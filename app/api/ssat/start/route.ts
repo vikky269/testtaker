@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabaseAdmin";
 import { requireUser } from "@/lib/ssat/auth";
-import { assembleMockForm, assemblePracticeForm } from "@/lib/ssat/assembleForm";
+import {
+  assembleDiagnosticForm,
+  assembleMockForm,
+  assemblePracticeForm,
+} from "@/lib/ssat/assembleForm";
 import { loadFormQuestions, loadWritingTaskForStudent } from "@/lib/ssat/formPayload";
 import {
+  DIAGNOSTIC_TIMER_SECONDS,
   ELEMENTARY_FULL_TIMER_SECONDS,
   MIDDLE_UPPER_FULL_TIMER_SECONDS,
   SINGLE_MOCK_TIMER_SECONDS,
@@ -52,8 +57,15 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json().catch(() => ({}));
     const forceFresh = body?.fresh === true;
-    const mode: SsatMode = body?.mode === "practice" ? "practice" : "mock";
-    const level = parseLevel(body?.level || body?.practice?.level || body?.mock?.level);
+    const mode: SsatMode =
+      body?.mode === "practice"
+        ? "practice"
+        : body?.mode === "diagnostic"
+          ? "diagnostic"
+          : "mock";
+    const level = parseLevel(
+      body?.level || body?.practice?.level || body?.mock?.level || body?.diagnostic?.level
+    );
 
     const admin = getSupabaseAdmin();
 
@@ -136,6 +148,9 @@ export async function POST(req: NextRequest) {
           difficulties: body?.practice?.difficulties || [],
           timed: practiceTimed,
         });
+      } else if (mode === "diagnostic") {
+        writingTaskId = null;
+        assembled = await assembleDiagnosticForm(admin, user.id, { level });
       } else {
         const scopeRaw = body?.mock?.scope || "full";
         const scope = (
@@ -243,6 +258,8 @@ export async function POST(req: NextRequest) {
             ? WRITING_MINUTES.elementary
             : WRITING_MINUTES.middle_upper) * 60;
       }
+    } else if (resolvedMode === "diagnostic") {
+      timerSecondsBySection = { ...DIAGNOSTIC_TIMER_SECONDS };
     } else {
       const count = questions.length;
       const secs = practiceTimerSeconds(count, practiceTimed);
@@ -250,7 +267,8 @@ export async function POST(req: NextRequest) {
     }
 
     const writingTask =
-      writingTaskId || formMeta?.blueprint?.includeWriting
+      resolvedMode !== "diagnostic" &&
+      (writingTaskId || formMeta?.blueprint?.includeWriting)
         ? await loadWritingTaskForStudent(
             admin,
             resolvedLevel,

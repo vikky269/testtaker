@@ -1,6 +1,6 @@
 export type SatLevel = "digital_sat";
 export type SatSubjectKey = "math" | "rw";
-export type SatMode = "practice" | "mock";
+export type SatMode = "practice" | "mock" | "diagnostic";
 export type SatDifficulty = "easy" | "intermediate" | "hard";
 
 /** Form sections: modules for full mock, or single-block subjects. */
@@ -86,6 +86,24 @@ export const FULL_MOCK_TIMER_SECONDS: Record<"rw1" | "rw2" | "math1" | "math2", 
 export const SINGLE_MOCK_TIMER_SECONDS: Record<SatSubjectKey, number> = {
   rw: SINGLE_MOCK.rw.minutes * 60,
   math: SINGLE_MOCK.math.minutes * 60,
+};
+
+/** Shorter cross-subject readiness (collapsed modules). */
+export const DIAGNOSTIC_COUNTS: Record<
+  "rw" | "math",
+  { subject: SatSubjectKey; easy: number; intermediate: number; hard: number; total: number; minutes: number }
+> = {
+  rw: { subject: "rw", easy: 5, intermediate: 5, hard: 6, total: 16, minutes: 20 },
+  math: { subject: "math", easy: 4, intermediate: 5, hard: 5, total: 14, minutes: 22 },
+};
+
+export const DIAGNOSTIC_TIMER_SECONDS: Record<"rw" | "math", number> = {
+  rw: DIAGNOSTIC_COUNTS.rw.minutes * 60,
+  math: DIAGNOSTIC_COUNTS.math.minutes * 60,
+};
+
+export type SatDiagnosticOptions = {
+  level: SatLevel;
 };
 
 export const SECTION_LABELS: Record<SatSectionKey, string> = {

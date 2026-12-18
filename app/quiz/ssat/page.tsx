@@ -124,7 +124,7 @@ function clearSsatDraft(userId: string) {
 }
 
 function clearSsatTimerKeys() {
-  const modes: SsatMode[] = ["practice", "mock"];
+  const modes: SsatMode[] = ["practice", "mock", "diagnostic"];
   for (const sec of ALL_SECTION_KEYS) {
     localStorage.removeItem(`quiz-end-time-ssat-${sec}`);
     localStorage.removeItem(`quiz-timer-budget-ssat-${sec}`);
@@ -355,7 +355,12 @@ export default function SsatQuizPage() {
 
       const startBody: Record<string, unknown> = {
         fresh,
-        mode: mode === "practice" ? "practice" : "mock",
+        mode:
+          mode === "practice"
+            ? "practice"
+            : mode === "diagnostic"
+              ? "diagnostic"
+              : "mock",
         level,
       };
       if (mode === "practice") {
@@ -366,6 +371,8 @@ export default function SsatQuizPage() {
           timed,
           difficulties,
         };
+      } else if (mode === "diagnostic") {
+        startBody.diagnostic = { level };
       } else {
         startBody.mock = {
           level,
@@ -664,6 +671,7 @@ export default function SsatQuizPage() {
 
   const submitModeLabel = () => {
     if (ssatMode === "practice") return "Practice";
+    if (ssatMode === "diagnostic") return "Diagnostic";
     return sectionOrder.length > 1 ? "Full Mock" : "Mock";
   };
 
@@ -1408,7 +1416,13 @@ export default function SsatQuizPage() {
           isGrade9Or10={false}
           isGed={true}
           examLabel="SSAT"
-          gedMode={ssatMode === "practice" ? "practice" : "mock"}
+          gedMode={
+            ssatMode === "practice"
+              ? "practice"
+              : ssatMode === "diagnostic"
+                ? "diagnostic"
+                : "mock"
+          }
           gedScores={ssatResultsProps.gedScores}
           gedSectionLabels={ssatResultsProps.gedSectionLabels}
           gedCardKeys={ssatResultsProps.gedCardKeys}

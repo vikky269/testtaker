@@ -6,7 +6,9 @@
 // Every existing prop, branch, and behaviour for those two is unchanged —
 // GED is handled through new optional props and additive lookups.
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
+import { BookOpen, X } from "lucide-react";
+import { buildElaPassageViews } from "@/app/utils/elaPassages";
 import { Outfit } from "next/font/google";
 import Timer from "@/app/components/Timer/Timer";
 import QuizModals from "@/app/modals/quizModals";
@@ -24,6 +26,7 @@ import PicturePrompt, {
 import { ChoiceFace, isPictureChoice } from "@/app/components/KinderArt";
 import VisualFigure from "@/app/components/VisualFigure";
 import BankFigure from "@/app/components/BankFigure";
+import QuestionImage, { questionImage, usePreloadQuestionImages } from "@/app/components/QuestionImage";
 
 const outfit = Outfit({
   subsets: ["latin"],
@@ -262,9 +265,50 @@ export default function QuizBody({
   onFigureLoadError,
 }: QuizBodyProps) {
   const [navOpen, setNavOpen] = useState(false);
+  const [passageOpen, setPassageOpen] = useState(false);
+  const [headerHeight, setHeaderHeight] = useState(56);
+  const headerRef = useRef<HTMLDivElement | null>(null);
+  const isUsAssessment = testid === "quiz-assessment" && !isSat;
+  const hasQuestion = Boolean(activeQuestions[currentQuestionIndex]);
+
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, [currentQuestionIndex]);
+
+  const passageViews = useMemo(
+    () => (isUsAssessment && quizSection === "ela" ? buildElaPassageViews(activeQuestions) : []),
+    [isUsAssessment, quizSection, activeQuestions]
+  );
+  const passageView = passageViews[currentQuestionIndex] ?? null;
+
+  usePreloadQuestionImages(
+    isUsAssessment
+      ? activeQuestions.map((q) => questionImage(q.question)?.src).filter((src): src is string => Boolean(src))
+      : []
+  );
+
+  useEffect(() => {
+    setPassageOpen(false);
+  }, [currentQuestionIndex, quizSection]);
+
+  useEffect(() => {
+    if (!passageOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPassageOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [passageOpen]);
+
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!isUsAssessment || !el) return;
+    const update = () => setHeaderHeight(el.offsetHeight);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [isUsAssessment, hasQuestion]);
 
   const theme = getCurrentTheme(quizSection, satSection, isSat, isGed, isPsat, isSsat, isShsat);
   // Inline fallback so GED (esp. Social Studies) never sticks on a stale violet class
@@ -302,23 +346,49 @@ export default function QuizBody({
   if (!currentQuestion) return null;
 
   const diagram = diagramForQuestion(currentQuestion);
+  const stemImage = isUsAssessment ? questionImage(currentQuestion.question) : null;
+  const compact =
+    isUsAssessment &&
+    !isPictureQuestion(currentQuestion) &&
+    currentQuestion.visualKind !== "va" &&
+    !currentQuestion.options.some(isPictureChoice);
+  const largeChoices = !compact && usesLargePictureChoices(currentQuestion.options);
+  // The site navbar is sticky at the top (64px + 1px border).
+  const belowHeader = 65 + headerHeight;
 
   return (
     <div
-      className={`${outfit.className} min-h-screen`}
+      className={`${outfit.className} ${isUsAssessment ? "min-h-[calc(100vh-65px)]" : "min-h-screen"}`}
       style={{
         background:
           "linear-gradient(180deg, #f4f6f3 0%, #eef1ec 45%, #f7f8f6 100%)",
       }}
     >
       {/* ── Slim sticky header ─────────────────────────────── */}
-      <header className="sticky top-0 z-40 border-b border-black/5 bg-white/80 backdrop-blur-md">
-        <div className="mx-auto flex max-w-[74rem] flex-col gap-3 px-4 py-4 md:flex-row md:items-center md:justify-between md:px-6">
+      <div ref={headerRef} className={isUsAssessment ? "sticky top-[65px] z-40 shadow-sm" : "contents"}>
+      <header
+        className={
+          isUsAssessment
+            ? "border-b border-black/5 bg-white/95 backdrop-blur-md"
+            : "sticky top-0 z-40 border-b border-black/5 bg-white/80 backdrop-blur-md"
+        }
+      >
+        <div
+          className={`mx-auto flex max-w-[74rem] flex-col px-4 md:flex-row md:items-center md:justify-between md:px-6 ${
+            isUsAssessment ? "gap-1.5 py-2 md:gap-3" : "gap-3 py-4"
+          }`}
+        >
           <div className="min-w-0 text-center md:text-left">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-neutral-400">
-              SmartMathz Assessment
-            </p>
-            <h1 className="truncate text-lg font-bold tracking-tight text-neutral-900 capitalize md:text-xl">
+            {!isUsAssessment && (
+              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-neutral-400">
+                SmartMathz Assessment
+              </p>
+            )}
+            <h1
+              className={`truncate font-bold tracking-tight text-neutral-900 capitalize ${
+                isUsAssessment ? "text-sm md:text-base" : "text-lg md:text-xl"
+              }`}
+            >
               {title}
             </h1>
           </div>
@@ -379,7 +449,7 @@ export default function QuizBody({
 
       {(livePauseStatus === "pause_requested" || livePauseStatus === "paused") && (
         <div
-          className={`sticky top-[73px] z-30 border-b backdrop-blur-sm ${
+          className={`${isUsAssessment ? "" : "sticky top-[73px] z-30"} border-b backdrop-blur-sm ${
             livePauseStatus === "paused"
               ? "border-amber-200 bg-amber-50/95"
               : "border-sky-200 bg-sky-50/95"
@@ -418,12 +488,19 @@ export default function QuizBody({
           </div>
         </div>
       )}
+      </div>
 
       {/* ── MAIN LAYOUT ────────────────────────────────────── */}
-      <main className="mx-auto grid max-w-[74rem] gap-5 px-4 py-6 md:px-6 lg:grid-cols-[minmax(0,1fr)_260px] lg:py-8">
+      <main
+        className={`mx-auto grid max-w-[74rem] gap-5 px-4 md:px-6 lg:grid-cols-[minmax(0,1fr)_260px] ${
+          isUsAssessment ? "py-3 lg:py-4" : "py-6 lg:py-8"
+        }`}
+      >
         {/* ── LEFT: Question card ──────────────────────────── */}
         <section
-          className={`relative min-w-0 rounded-3xl border border-black/[0.04] bg-white p-5 md:p-8 ${
+          className={`relative min-w-0 rounded-3xl border border-black/[0.04] bg-white ${
+            isUsAssessment ? "flex flex-col p-4 md:px-6 md:py-5" : "p-5 md:p-8"
+          } ${
             timerPaused ? "pointer-events-none select-none opacity-60" : ""
           }`}
         >
@@ -435,9 +512,11 @@ export default function QuizBody({
               </div>
             </div>
           )}
-          <div className="mb-6 flex items-center gap-3">
+          <div className={`flex items-center gap-3 ${isUsAssessment ? "mb-3" : "mb-6"}`}>
             <span
-              className={`flex h-10 w-10 items-center justify-center rounded-2xl text-sm font-bold text-white ${theme.active}`}
+              className={`flex shrink-0 items-center justify-center text-sm font-bold text-white ${
+                isUsAssessment ? "h-8 w-8 rounded-xl" : "h-10 w-10 rounded-2xl"
+              } ${theme.active}`}
               style={brandActiveStyle}
             >
               {currentQuestionIndex + 1}
@@ -453,6 +532,11 @@ export default function QuizBody({
                 />
               </div>
             </div>
+            {passageView && (
+              <span className="ml-auto hidden min-w-0 truncate text-xs font-medium text-neutral-500 sm:block">
+                {passageView.title}
+              </span>
+            )}
           </div>
 
           {diagram && <QuestionDiagram spec={diagram} />}
@@ -470,7 +554,7 @@ export default function QuizBody({
             />
           ) : (
             <>
-              {(currentQuestion.passage || currentQuestion.story) && (
+              {!passageView && (currentQuestion.passage || currentQuestion.story) && (
                 <div className="mb-5 w-full rounded-2xl border border-[#d7e4c0] bg-[#f7fbe9] px-4 py-3 text-left text-sm font-medium leading-relaxed text-[#1a2e05] md:text-base">
                   {currentQuestion.resources?.find?.((r: any) => r.title)?.title ? (
                     <p className="mb-2 text-xs font-bold uppercase tracking-widest text-[#5a8508]">
@@ -495,25 +579,51 @@ export default function QuizBody({
                   onLoadError={() => onFigureLoadError?.(currentQuestion)}
                 />
               ) : null}
-              {typeof currentQuestion.question === "string" &&
+              {stemImage ? (
+                <QuestionImage
+                  key={stemImage.src}
+                  src={stemImage.src}
+                  alt={stemImage.alt || `Question ${currentQuestionIndex + 1}`}
+                />
+              ) : typeof currentQuestion.question === "string" &&
               currentQuestion.question.startsWith("https://") ? (
                 <img
                   src={currentQuestion.question}
                   alt={`Question ${currentQuestionIndex + 1}`}
                   className="mb-6 w-full max-w-2xl rounded-2xl"
                 />
+              ) : passageView ? (
+                <div className="mb-4 flex flex-col items-start gap-2.5 sm:flex-row sm:justify-between sm:gap-4">
+                  <MathHtml
+                    as="div"
+                    text={passageView.stem}
+                    className="katex-question quiz-question-compact min-w-0 flex-1 text-lg font-semibold leading-snug tracking-tight text-neutral-900 md:text-xl lg:text-[22px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setPassageOpen((open) => !open)}
+                    aria-expanded={passageOpen}
+                    aria-controls="ela-passage-panel"
+                    className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full border border-[#7FB509] bg-[#f0fce8] px-3.5 py-1.5 text-sm font-semibold text-[#4d7206] transition-colors hover:bg-[#7FB509] hover:text-white"
+                  >
+                    <BookOpen className="h-4 w-4" />
+                    View Passage
+                  </button>
+                </div>
               ) : (
                 <MathHtml
                   as="div"
                   text={currentQuestion.question}
-                  className="katex-question mb-7 text-xl font-semibold leading-snug tracking-tight text-neutral-900 md:text-2xl"
+                  className={`katex-question font-semibold leading-snug tracking-tight text-neutral-900 ${
+                    compact ? "quiz-question-compact mb-4 text-lg md:text-xl lg:text-[22px]" : "mb-7 text-xl md:text-2xl"
+                  }`}
                 />
               )}
             </>
           )}
 
           <div
-            className={`grid gap-3 ${
+            className={`grid ${compact ? "gap-2.5 lg:flex-auto lg:auto-rows-[minmax(min-content,1fr)] lg:gap-3" : "gap-3"} ${
               currentQuestion.optionLayout === "stack"
                 ? "grid-cols-1"
                 : usesVaPictureOptions(currentQuestion)
@@ -522,7 +632,7 @@ export default function QuizBody({
                   : "grid-cols-2 sm:grid-cols-3"
                 : usesImageOptions(currentQuestion.options)
                 ? "grid-cols-1 sm:grid-cols-2"
-                : usesLargePictureChoices(currentQuestion.options)
+                : largeChoices
                 ? "grid-cols-2"
                 : "grid-cols-1 md:grid-cols-2"
             }`}
@@ -538,16 +648,15 @@ export default function QuizBody({
               const showOptLabel =
                 currentQuestion.optionShowLabels?.[oi] ?? !optionVisual;
               const imageSrc = optionImageSrc(option);
-              const largeChoice =
-                usesVaPictureOptions(currentQuestion) ||
-                usesLargePictureChoices(currentQuestion.options);
+              const largeChoice = usesVaPictureOptions(currentQuestion) || largeChoices;
               return (
                 <button
                   key={oi}
                   type="button"
                   onClick={() => onSelect(answerKey, option)}
-                  className={`group relative flex gap-3 rounded-2xl border px-4 py-4 text-left transition-all duration-150 md:px-5 md:py-5 cursor-pointer
-                    ${largeChoice || optionVisual || imageSrc ? "min-h-28 flex-col items-center justify-center text-center" : "items-start"}
+                  className={`group relative flex gap-3 border text-left transition-all duration-150 cursor-pointer
+                    ${compact ? "rounded-xl px-3.5 py-2.5 lg:gap-3.5 lg:rounded-2xl lg:px-4 lg:py-2.5" : "rounded-2xl px-4 py-4 md:px-5 md:py-5"}
+                    ${largeChoice || optionVisual || imageSrc ? "min-h-28 flex-col items-center justify-center text-center" : compact ? "items-center" : "items-start"}
                     ${selected
                       ? `${theme.active} border-transparent text-white`
                       : "border-neutral-200 bg-neutral-50 text-neutral-700 hover:border-[#7FB509] hover:bg-[#f0fce8]"
@@ -555,7 +664,7 @@ export default function QuizBody({
                   style={selected ? brandActiveStyle : undefined}
                 >
                   <span
-                    className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold
+                    className={`${compact ? "lg:h-8 lg:w-8 lg:text-sm" : "mt-0.5"} flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold
                       ${selected ? "bg-white/20 text-white" : "bg-neutral-200 text-neutral-600"}`}
                   >
                     {String.fromCharCode(65 + oi)}
@@ -584,14 +693,20 @@ export default function QuizBody({
                       as="span"
                       text={option}
                       className={`font-medium leading-snug ${
-                        looksLikeMathOption(option)
+                        compact
+                          ? `min-w-0 flex-1 ${looksLikeMathOption(option) ? "text-lg lg:text-xl" : "text-[15px] md:text-base lg:text-[17px]"}`
+                          : looksLikeMathOption(option)
                           ? "text-2xl md:text-3xl"
                           : "text-base md:text-[17px]"
                       }`}
                     />
                   )}
                   {selected && (
-                    <span className="absolute right-3 top-3 text-[11px] font-semibold uppercase tracking-wide text-white/75">
+                    <span
+                      className={`${
+                        compact && !imageSrc && !optionVisual ? "shrink-0" : "absolute right-3 top-3"
+                      } text-[11px] font-semibold uppercase tracking-wide text-white/75`}
+                    >
                       Selected
                     </span>
                   )}
@@ -600,7 +715,8 @@ export default function QuizBody({
             })}
           </div>
 
-          <div className="mt-8 flex flex-col gap-3 border-t border-neutral-100 pt-5">
+          {isUsAssessment && <div className={compact ? "h-4 shrink-0" : "min-h-4 flex-1"} aria-hidden />}
+          <div className={`flex flex-col gap-3 border-t border-neutral-100 ${isUsAssessment ? "pt-3" : "mt-8 pt-5"}`}>
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
@@ -647,7 +763,10 @@ export default function QuizBody({
         </section>
 
         {/* ── RIGHT: Question navigator ────────────────────── */}
-        <aside className="lg:sticky lg:top-24 lg:self-start">
+        <aside
+          className={`lg:sticky lg:self-start ${isUsAssessment ? "" : "lg:top-24"}`}
+          style={isUsAssessment ? { top: belowHeader + 16 } : undefined}
+        >
           <button
             type="button"
             onClick={() => setNavOpen((p) => !p)}
@@ -659,7 +778,7 @@ export default function QuizBody({
           </button>
 
           <div
-            className={`rounded-3xl border border-black/[0.04] bg-white p-5 ${
+            className={`rounded-3xl border border-black/[0.04] bg-white ${isUsAssessment ? "p-4" : "p-5"} ${
               navOpen ? "block" : "hidden lg:block"
             }`}
           >
@@ -873,6 +992,58 @@ export default function QuizBody({
           </div>
         </aside>
       </main>
+
+      {passageOpen && passageView && !timerPaused && (
+        <div className="fixed inset-x-0 bottom-0 z-30" style={{ top: belowHeader }}>
+          <button
+            type="button"
+            aria-label="Close passage"
+            tabIndex={-1}
+            onClick={() => setPassageOpen(false)}
+            className="absolute inset-0 cursor-default bg-black/20"
+          />
+          <aside
+            id="ela-passage-panel"
+            role="dialog"
+            aria-label={passageView.title}
+            className="absolute inset-y-0 right-0 flex w-full max-w-md flex-col border-l border-black/10 bg-white shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-neutral-100 px-5 py-4">
+              <div className="min-w-0">
+                {!/^passage/i.test(passageView.title) && (
+                  <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-[#5a8508]">Passage</p>
+                )}
+                <h2 className="mt-0.5 text-base font-bold text-neutral-900">{passageView.title}</h2>
+              </div>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setPassageOpen(false)}
+                aria-label="Close passage"
+                className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-neutral-100 text-neutral-600 hover:bg-neutral-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto px-5 py-4">
+              <MathHtml
+                as="div"
+                text={passageView.body}
+                className="quiz-passage-block text-[15px] leading-relaxed text-neutral-800"
+              />
+            </div>
+            <div className="border-t border-neutral-100 px-5 py-3">
+              <button
+                type="button"
+                onClick={() => setPassageOpen(false)}
+                className="w-full cursor-pointer rounded-full bg-[#7FB509] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#6a9a07]"
+              >
+                Back to question
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
 
       <QuizModals
         unansweredCount={unansweredCount}

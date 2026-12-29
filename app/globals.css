@@ -193,6 +193,21 @@ blockquote.quiz-passage {
   color: #1a2e05;
 }
 
+.quiz-question-compact .quiz-question-html p {
+  margin: 0 0 0.5em;
+  line-height: 1.45;
+}
+.quiz-question-compact .quiz-question-html p:last-child {
+  margin-bottom: 0;
+}
+.quiz-question-compact blockquote.quiz-passage {
+  margin: 0.5em 0 0.75em;
+  padding: 0.6em 0.9em;
+  font-size: 0.85em;
+  font-weight: 500;
+  line-height: 1.55;
+}
+
 /* Visual-assessment SVG figures (blended into quiz chrome) */
 .va-figure {
   display: flex;
@@ -286,4 +301,43 @@ blockquote.quiz-passage {
     padding-left: 0.65rem;
     padding-right: 0.65rem;
   }
+}
+
+/* Auth preview panel background motion */
+@keyframes auth-float {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(var(--auth-dx, 8px), var(--auth-dy, -18px), 0) rotate(var(--auth-rot, 10deg)); }
+}
+
+@keyframes auth-beam-x {
+  0% { transform: translateX(-140px); opacity: 0; }
+  10%, 85% { opacity: 1; }
+  100% { transform: translateX(100cqw); opacity: 0; }
+}
+
+@keyframes auth-beam-y {
+  0% { transform: translateY(-140px); opacity: 0; }
+  10%, 85% { opacity: 1; }
+  100% { transform: translateY(100cqh); opacity: 0; }
+}
+
+@keyframes auth-cell {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 1; }
+}
+
+@keyframes auth-drift {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(60px, 40px, 0) scale(1.15); }
+}
+
+.auth-float { animation: auth-float var(--auth-dur, 9s) ease-in-out var(--auth-delay, 0s) infinite; }
+.auth-beam-x { animation: auth-beam-x var(--auth-dur, 10s) linear var(--auth-delay, 0s) infinite; opacity: 0; }
+.auth-beam-y { animation: auth-beam-y var(--auth-dur, 12s) linear var(--auth-delay, 0s) infinite; opacity: 0; }
+.auth-cell { animation: auth-cell var(--auth-dur, 7s) ease-in-out var(--auth-delay, 0s) infinite; opacity: 0; }
+.auth-drift { animation: auth-drift 18s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-float, .auth-drift { animation: none; }
+  .auth-beam-x, .auth-beam-y, .auth-cell { display: none; }
 }

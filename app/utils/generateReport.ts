@@ -2,7 +2,7 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { formatDuration, getPerformanceBand } from "./reviewUtils";
 
-interface ReportParams {
+export interface ReportParams {
   userName:            string;
   userEmail:           string;
   gradeParam:          string | null | undefined;

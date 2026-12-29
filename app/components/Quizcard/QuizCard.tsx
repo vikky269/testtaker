@@ -1391,7 +1391,7 @@ function QuizCard({
                 <div>
                   <p className="text-xs font-bold uppercase tracking-widest text-[#7FB509]">
                     {isQuizAssessment || isUkQuizAssessment
-                      ? `Step ${step} of 2`
+                      ? `Step ${step === 2 ? 1 : 2} of 2`
                       : selectedGrade === "GED" ||
                           selectedGrade === "PSAT" ||
                           selectedGrade === "SSAT" ||

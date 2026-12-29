@@ -9,8 +9,9 @@ import { supabase, withTimeout } from "@/lib/supabaseClient";
 import { loadGeneratedAssessment, questionsForSection } from "@/app/utils/gradeAssessmentGenerator";
 
 import { formatDuration, getFormattedTimeData } from "@/app/utils/reviewUtils";
-import { generateReport, generateReportBase64 } from "@/app/utils/generateReport"; // ← added generateReportBase64
+import { downloadReport } from "@/app/utils/downloadReport";
 import SectionBlock from "@/app/components/SectionBlock/SectionBlock";
+import GradeReviewLayout, { type GradeReviewSection } from "@/app/components/GradeReviewLayout";
 import UkTimingInsights from "@/app/components/UkTimingInsights";
 import type { UkSectionAvgs, QuestionTimings } from "@/app/utils/ukTiming";
 import { toast } from "react-hot-toast"; // ← for success feedback
@@ -289,52 +290,7 @@ export default function ReviewPage() {
     times,
   };
 
-  // ── Step 1: Save PDF to disk immediately ──────────────────────────────
-  generateReport(reportParams);
-
-  // ── Step 2: Email — fire in background, never blocks auth or navigation
-  if (userEmail) {
-    const pdfBase64 = generateReportBase64(reportParams);
-
-    const formatSecs  = (s: number) => `${Math.floor(s / 60)}m ${Math.floor(s % 60)}s`;
-    const totalTimeSec = (mathDuration ?? 0) + (elaDuration ?? 0) + (scienceDuration ?? 0);
-    const overallScore = isSat
-      ? (((satReadingScore ?? 0) + (satMathScore ?? 0)) / 2).toFixed(2)
-      : score;
-
-    Promise.race([
-      fetch(
-        `${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/send-result-email`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY}`,
-          },
-          body: JSON.stringify({
-            studentName:  userName,
-            studentEmail: userEmail,
-            grade:        gradeParam ?? "",
-            testType:     testId,
-            overallScore,
-            mathScore:    isSat ? satMathScore    : mathScore,
-            elaScore:     isSat ? satReadingScore : elaScore,
-            scienceScore: isSat ? null            : scienceScore,
-            totalTime:    totalTimeSec > 0 ? formatSecs(totalTimeSec) : null,
-            isSat,
-            pdfBase64,
-            pdfFileName: "SmartMathz_Evaluation_Report.pdf",
-          }),
-        }
-      ),
-      // Abort after 4 seconds no matter what — never hangs auth
-      new Promise((_, reject) =>
-        setTimeout(() => reject(new Error("timeout")), 4000)
-      ),
-    ]).catch(() => {
-      // Silently ignore — PDF already downloaded, email is a bonus
-    });
-  }
+  downloadReport(reportParams);
 
   // ── Step 3: Navigate home — no waiting for email ───────────────────────
   setTimeout(() => {
@@ -382,6 +338,42 @@ export default function ReviewPage() {
   ];
 
   const sectionBlocks = (isSat ? satSections : gradeSections).filter((s) => s.qs.length > 0);
+
+  if ((testId === "quiz-assessment" || isUkAssessment) && isGrade9Or10 && !isSat) {
+    const sections: GradeReviewSection[] = [
+      { key: "math", label: "Math", score: mathScore, time: times.math, questions: gradeSections[0].qs },
+      { key: "ela", label: "ELA", score: elaScore, time: times.ela, skipped: elaSkipped, questions: gradeSections[1].qs },
+    ];
+    if (scienceScore != null) {
+      sections.push({ key: "science", label: "Science", score: scienceScore, time: times.science, questions: gradeSections[2].qs });
+    }
+    return (
+      <GradeReviewLayout
+        title={`${isUkAssessment ? "UK " : ""}${(gradeParam ?? "").replace(/-/g, " ")} assessment`}
+        studentName={userName}
+        correct={correctAnswersCount}
+        total={totalQuestions}
+        totalTime={times.total}
+        sections={sections}
+        answers={answers}
+        insights={isUkAssessment ? (
+          <UkTimingInsights
+            sectionDurations={{
+              math: timeData.mathDuration,
+              ela: timeData.elaDuration,
+              science: timeData.scienceDuration,
+              total: timeData.totalDuration ?? timeData.actualTestTime,
+            }}
+            avgSecondsPerQuestion={timeData.avgSecondsPerQuestion}
+            questionTimings={timeData.questionTimings}
+          />
+        ) : undefined}
+        canDownload={!emailSending && !!userName && userName !== "Guest"}
+        onDownload={handleDownloadReport}
+        onFinish={handleFinishReview}
+      />
+    );
+  }
 
   // ── Render ──────────────────────────────────────────────
   return (

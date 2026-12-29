@@ -14,6 +14,8 @@ import { useQuizTimer } from "@/app/hooks/useQuizTimer";
 import { useLiveEvaluation } from "@/app/hooks/useLiveEvaluation";
 import QuizBody from "@/app/quizBody/quizBody";
 import ResultsScreen from "@/app/modals/resultScreen";
+import { downloadReport } from "@/app/utils/downloadReport";
+import { getFormattedTimeData } from "@/app/utils/reviewUtils";
 import { supabase, withTimeout } from "@/lib/supabaseClient";
 import toast from "react-hot-toast";
 import { buildUkTimingPayload, type QuestionTimings } from "@/app/utils/ukTiming";
@@ -656,6 +658,53 @@ export default function Quiz() {
     setAnswers({}); setCurrentQuestionIndex(0); setSubmitted(false); router.push("/");
   };
 
+  // Same evaluation report the review page downloads.
+  const handleDownloadReport = () => {
+    let student = studentInfoRef.current;
+    if (!student) {
+      try { student = JSON.parse(localStorage.getItem("activeStudent") || "null"); } catch { student = null; }
+    }
+    let dur: any = {};
+    try { dur = JSON.parse(localStorage.getItem("testDurations") || "{}"); } catch { dur = {}; }
+
+    const toNum = (v: string | null) => (v != null ? parseFloat(v) : null);
+    const mathScore    = toNum(calculateSectionScore("math",    quizQuestions, answers));
+    const elaScore     = toNum(calculateSectionScore("ela",     quizQuestions, answers));
+    const scienceScore = toNum(calculateSectionScore("science", quizQuestions, answers));
+
+    const mathQs = quizQuestions.slice(0, 10);
+    const scoredQs = elaScore !== null
+      ? (elaScore === 0 ? mathQs : quizQuestions)
+      : (quizQuestions.slice(10).some((q) => answers[q.question]?.trim()) ? quizQuestions : mathQs);
+    const correctAnswersCount = scoredQs.filter(
+      (q) => answers[q.question] === (q.correctAnswer || q.answer)
+    ).length;
+
+    const secs = (v: unknown) => (v ? parseInt(String(v)) : undefined);
+    const durations = {
+      mathDuration: secs(dur.mathDuration),
+      elaDuration: secs(dur.elaDuration),
+      scienceDuration: secs(dur.scienceDuration),
+      totalDuration: secs(dur.totalDuration),
+    };
+
+    downloadReport({
+      userName: student?.fullName || "Student",
+      userEmail: student?.email || "",
+      gradeParam: gradeParam?.toLowerCase().replace(/\s+/g, ""),
+      testId: testid ?? "",
+      score: ((correctAnswersCount / scoredQs.length) * 100).toFixed(2),
+      correctAnswersCount,
+      totalQuestions: scoredQs.length,
+      mathScore, elaScore, scienceScore,
+      elaSkipped: localStorage.getItem("elaSkipped") === "true",
+      isGrade9Or10,
+      isSat: false,
+      ...durations,
+      times: getFormattedTimeData(new URLSearchParams(), durations),
+    });
+  };
+
   // ── Build review URL with all section scores ──────────────────────────────
   const handleReview = () => {
     const url = new URLSearchParams();
@@ -872,6 +921,8 @@ export default function Quiz() {
           onGoHome={handleGoHome}
           onReview={handleReview}
           gradeLabel={`${(gradeParam || normalizedGrade || "Grade").replace(/-/g, " ")} assessment`}
+          gradeRegion={isUkAssessment ? "uk" : isUsAssessment ? "us" : undefined}
+          onDownloadReport={handleDownloadReport}
           studentName={
             studentInfoRef.current?.fullName ||
             (() => {

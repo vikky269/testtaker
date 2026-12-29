@@ -1,4 +1,5 @@
 import SkillResultsSummary from "@/app/components/SkillResultsSummary";
+import GradeResultsLayout from "@/app/components/GradeResultsLayout";
 import { buildSkillBreakdown } from "@/app/utils/skillBreakdown";
 
 // Post-submission results — 2-column layout, score cards, Review + Home actions.
@@ -45,6 +46,9 @@ interface ResultsScreenProps {
   onReview: () => void;
   gradeLabel?: string;
   studentName?: string;
+  /** Two-column results layout for the US and UK grade assessments. */
+  gradeRegion?: "us" | "uk";
+  onDownloadReport?: () => void;
   quizQuestions?: Array<{
     question: string;
     correctAnswer?: string;
@@ -162,6 +166,8 @@ export default function ResultsScreen({
   onReview,
   gradeLabel,
   studentName,
+  gradeRegion,
+  onDownloadReport,
   quizQuestions,
   answers,
 }: ResultsScreenProps) {
@@ -188,6 +194,19 @@ export default function ResultsScreen({
     answers
   ) {
     const breakdown = buildSkillBreakdown(quizQuestions, answers);
+    if (gradeRegion) {
+      return (
+        <GradeResultsLayout
+          title={gradeLabel || "Grade assessment"}
+          breakdown={breakdown}
+          studentName={studentName}
+          region={gradeRegion}
+          onDownloadReport={onDownloadReport}
+          onReview={onReview}
+          onGoHome={onGoHome}
+        />
+      );
+    }
     return (
       <SkillResultsSummary
         title={gradeLabel || "Grade assessment"}
